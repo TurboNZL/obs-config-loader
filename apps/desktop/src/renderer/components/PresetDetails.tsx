@@ -59,8 +59,8 @@ export function Details({ repo, installId, refresh, obsNote, notify }: { repo: R
         <RenameRow label="Preset" value={repo.name} onRename={rename({ kind: 'preset' })} />
         {d.layouts.map((l) => (
           <div key={l.id}>
-            <RenameRow label="Scene layout" value={l.name} onRename={rename({ kind: 'layout', id: l.id })} />
-            {d.layouts.filter((x) => x.name === l.name).length > 1 && <p className="text-xs text-muted pl-1">Another scene layout has this same name. This one is “{l.id}” ({l.scenes.length} scenes, {l.sources.length} sources).</p>}
+            <RenameRow label="Scene collection" value={l.name} onRename={rename({ kind: 'layout', id: l.id })} />
+            {d.layouts.filter((x) => x.name === l.name).length > 1 && <p className="text-xs text-muted pl-1">Another scene collection has this same name. This one is “{l.id}” ({l.scenes.length} scenes, {l.sources.length} sources).</p>}
             <RemovePart repo={repo} installId={installId} kind="layout" id={l.id} name={l.name} refresh={refresh} notify={notify} load={load} />
             {l.scenes.length > 0 && l.scenes.map((s) => <RenameRow key={'s' + s} indent label="Scene" value={s} onRename={rename({ kind: 'scene', layoutId: l.id, from: s })} />)}
             {l.sources.length > 0 && (
@@ -73,7 +73,7 @@ export function Details({ repo, installId, refresh, obsNote, notify }: { repo: R
         ))}
         {d.outputs.map((o) => (
           <div key={o.id}>
-            <RenameRow label="Output settings" value={o.name} onRename={rename({ kind: 'output', id: o.id })} />
+            <RenameRow label="Profile" value={o.name} onRename={rename({ kind: 'output', id: o.id })} />
             <p className="text-xs text-muted pl-1">{o.systems && o.systems.length ? `Saved on: ${o.systems.join(', ')}.` : 'No per-system details saved.'} {o.id}</p>
             <RemovePart repo={repo} installId={installId} kind="output" id={o.id} name={o.name} refresh={refresh} notify={notify} load={load} />
           </div>
@@ -259,7 +259,7 @@ export function MoveIt({ repo, refresh, notify }: { repo: RepoInfo; refresh: () 
 
 
 
-/** Take a scene layout or output settings out of the preset (not out of OBS), after asking. */
+/** Take a scene collection or profile out of the preset (not out of OBS), after asking. */
 function RemovePart({ repo, installId, kind, id, name, refresh, notify, load }: { repo: RepoInfo; installId?: string; kind: 'layout' | 'output'; id: string; name: string; refresh: () => Promise<void>; notify: (m: Msg) => void; load: () => unknown }) {
   const [ask, setAsk] = useState(false)
   const [busy, setBusy] = useState(false)

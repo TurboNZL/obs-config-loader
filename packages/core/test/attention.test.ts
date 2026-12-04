@@ -114,7 +114,7 @@ describe('a media file renamed outside the app', () => {
 })
 
 describe('an OBS that was never compared with the preset', () => {
-  /** A preset made from one OBS (with two scene layouts); a second OBS that only has one of them. */
+  /** A preset made from one OBS (with two scene collections); a second OBS that only has one of them. */
   async function twoComputers() {
     const { dir, h, inst, cfg, home } = setup()
     fs.writeFileSync(nodePath.join(cfg, 'basic/scenes/Extra.json'), JSON.stringify({ name: 'Extra', current_scene: 'S', sources: [{ id: 'scene', name: 'S', uuid: 'u-s', settings: { items: [] } }] }))

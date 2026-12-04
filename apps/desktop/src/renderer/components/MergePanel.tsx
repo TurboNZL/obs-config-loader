@@ -28,21 +28,30 @@ export function MergePanel({ path, installId, obsName, onClose, onDone }: { path
       const list = (r.details ?? []).filter((d) => !d.local && !FOLLOWS(d.file) && !d.file.startsWith('local/'))
       setRows(list); setUnsynced(r.unsynced === true)
       // OBS wins by default. Never compared before: do not delete the preset's parts unless it is asked for.
-      setPick(Object.fromEntries(list.map((d) => [d.file, r.unsynced && d.status === 'deleted' ? 'preset' : 'obs'])))
+      const start: Record<string, Side> = {}
+      for (const d of list) {
+        if (d.items?.length) for (const i of d.items) start[`${d.file}#${i.key}`] = 'obs'
+        else start[d.file] = r.unsynced && d.status === 'deleted' ? 'preset' : 'obs'
+      }
+      setPick(start)
     }).catch((e) => { setErr(String(e)); setRows([]) })
   }, [path, installId])
 
   const keep = useMemo(() => Object.entries(pick).filter(([, v]) => v === 'preset').map(([k]) => k), [pick])
-  const all = (s: Side) => setPick(Object.fromEntries((rows ?? []).map((d) => [d.file, s])))
+  const all = (s: Side) => setPick(Object.fromEntries(Object.keys(pick).map((k) => [k, s])))
+  const total = Object.keys(pick).length
 
   const apply = async () => {
     setBusy(true); setErr(null)
-    const r = await window.obsLoader.repos.save(path, installId, false, undefined, true, keep)
+    const keepFiles = keep.filter((k) => !k.includes('#'))
+    const parts: Record<string, string[]> = {}
+    for (const k of keep) { const i = k.indexOf('#'); if (i > 0) (parts[k.slice(0, i)] ??= []).push(k.slice(i + 1)) }
+    const r = await window.obsLoader.repos.save(path, installId, false, undefined, true, keepFiles, parts)
     setBusy(false)
     if (r.status === 'error') { setErr(r.message); return }
     if (r.status === 'conflict') { setErr('OBS and the preset changed the same lines in ' + r.conflicts.map(friendlyFile).join(', ') + '. Choose “Keep the preset’s” for those, or use Sync to settle it.'); return }
     if (r.status === 'dirty') { setErr('The preset has changes that are not saved yet. Save them first.'); return }
-    const took = (rows ?? []).length - keep.length
+    const took = total - keep.length
     onDone(keep.length ? `Saved ${took} change${took === 1 ? '' : 's'} from OBS into the preset and kept the preset’s version of ${keep.length}.` : 'Saved OBS into the preset.', 'good')
     onClose()
   }
@@ -65,19 +74,33 @@ export function MergePanel({ path, installId, obsName, onClose, onDone }: { path
               <button className="btn btn-ghost px-2 py-0.5" onClick={() => all('obs')}>Take all of OBS’s</button>
               <button className="btn btn-ghost px-2 py-0.5" onClick={() => all('preset')}>Keep all of the preset’s</button>
             </div>
-            <ul className="space-y-1" aria-label="Differences">
+            <ul className="space-y-2" aria-label="Differences">
               {rows.map((d) => (
                 <li key={d.file} className="rounded-theme border border-line bg-raised/40 p-2 space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="flex-1 min-w-0 text-sm truncate">{friendlyFile(d.file)}</span>
-                    {(d.added > 0 || d.removed > 0) && <span className="text-xs mono shrink-0"><span style={{ color: 'hsl(var(--good))' }}>+{d.added}</span> <span style={{ color: 'hsl(var(--bad))' }}>−{d.removed}</span></span>}
-                  </div>
-                  <p className="text-xs text-muted">{label(d)}</p>
-                  <div className="flex gap-3 flex-wrap items-center text-sm" role="radiogroup" aria-label={`Which version of ${friendlyFile(d.file)}`}>
-                    <label className="inline-flex items-center gap-1"><input type="radio" name={d.file} checked={pick[d.file] === 'obs'} onChange={() => setPick({ ...pick, [d.file]: 'obs' })} /> Take OBS’s</label>
-                    <label className="inline-flex items-center gap-1"><input type="radio" name={d.file} checked={pick[d.file] === 'preset'} onChange={() => setPick({ ...pick, [d.file]: 'preset' })} /> Keep the preset’s</label>
-                    {d.patch && <button type="button" className="btn btn-ghost px-2 py-0.5 text-xs ml-auto" aria-expanded={open === d.file} onClick={() => setOpen(open === d.file ? null : d.file)}>{open === d.file ? 'Hide lines' : 'Show lines'}</button>}
-                  </div>
+                  <div className="text-sm font-medium truncate">{friendlyFile(d.file)}</div>
+                  {d.items?.length ? (
+                    <ul className="space-y-1">
+                      {d.items.map((i) => {
+                        const k = `${d.file}#${i.key}`
+                        return (
+                          <li key={k} className="flex items-center gap-3 flex-wrap text-sm" role="radiogroup" aria-label={`Which version of ${i.label}`}>
+                            <span className="flex-1 min-w-[10rem]"><span className="text-xs text-muted mr-1">{i.status === 'added' ? `new in ${obsName}` : i.status === 'removed' ? `only in the preset` : 'different'}</span>{i.label}</span>
+                            <label className="inline-flex items-center gap-1"><input type="radio" name={k} checked={pick[k] === 'obs'} onChange={() => setPick({ ...pick, [k]: 'obs' })} /> Take OBS’s</label>
+                            <label className="inline-flex items-center gap-1"><input type="radio" name={k} checked={pick[k] === 'preset'} onChange={() => setPick({ ...pick, [k]: 'preset' })} /> Keep the preset’s</label>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  ) : (
+                    <>
+                      <p className="text-xs text-muted">{label(d)}</p>
+                      <div className="flex gap-3 flex-wrap items-center text-sm" role="radiogroup" aria-label={`Which version of ${friendlyFile(d.file)}`}>
+                        <label className="inline-flex items-center gap-1"><input type="radio" name={d.file} checked={pick[d.file] === 'obs'} onChange={() => setPick({ ...pick, [d.file]: 'obs' })} /> Take OBS’s</label>
+                        <label className="inline-flex items-center gap-1"><input type="radio" name={d.file} checked={pick[d.file] === 'preset'} onChange={() => setPick({ ...pick, [d.file]: 'preset' })} /> Keep the preset’s</label>
+                      </div>
+                    </>
+                  )}
+                  {d.patch && <button type="button" className="btn btn-ghost px-2 py-0.5 text-xs" aria-expanded={open === d.file} onClick={() => setOpen(open === d.file ? null : d.file)}>{open === d.file ? 'Hide technical details' : 'Show technical details'}</button>}
                   {open === d.file && d.patch && <Patch text={d.patch} />}
                 </li>
               ))}
@@ -86,7 +109,7 @@ export function MergePanel({ path, installId, obsName, onClose, onDone }: { path
         )}
         <div className="flex gap-2 justify-end">
           <button className="btn px-3 py-1.5" onClick={onClose}>Cancel</button>
-          <button className="btn btn-accent px-3 py-1.5" disabled={busy || !rows?.length} onClick={() => void apply()}>{busy ? 'Saving…' : keep.length ? `Save OBS’s ${rows!.length - keep.length}, keep the preset’s ${keep.length}` : 'Save all into the preset'}</button>
+          <button className="btn btn-accent px-3 py-1.5" disabled={busy || !rows?.length} onClick={() => void apply()}>{busy ? 'Saving…' : keep.length ? `Save OBS’s ${total - keep.length}, keep the preset’s ${keep.length}` : 'Save all into the preset'}</button>
         </div>
       </div>
     </div>

@@ -104,7 +104,7 @@ export function splitPath(s: string): { root: string; parts: string[] } {
   return { root: '/', parts: s.split('/').filter(Boolean) }
 }
 
-/** The name OBS gives a file or folder for a scene layout or output settings called `name`. */
+/** The name OBS gives a file or folder for a scene collection or profile called `name`. */
 export function sanitizeFileName(name: string): string {
   return name.replace(/[\\/:*?"<>|\0]/g, '_').replace(/^\.+/, '_').trim() || 'Untitled'
 }

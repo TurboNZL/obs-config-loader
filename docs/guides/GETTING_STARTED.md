@@ -13,7 +13,7 @@ OBS Config Loader moves your whole OBS setup between computers, and can keep it 
 If a setup comes with a helper program or an installer, applying it shows a **Finish setting up** card with a button for each step. Press it; nothing needs a terminal. See the guide "Setups that install themselves" to make one.
 
 ## Presets
-A **preset** is a complete copy of your OBS setup, kept on this computer: scene layouts, output settings, scripts (with the code files next to them), OBS's remote-control settings, your stream keys and the pictures, sounds and videos your scenes use. Everything lives under **Presets**, shown as tiles side by side.
+A **preset** is a complete copy of your OBS setup, kept on this computer: scene collections, profiles, scripts (with the code files next to them), OBS's remote-control settings, your stream keys and the pictures, sounds and videos your scenes use. Everything lives under **Presets**, shown as tiles side by side.
 
 - **Make a preset from my OBS** makes a preset from an OBS on this computer. Pick what to include and where it goes.
 - **Import a file…** turns a setup file (.obsbundle) into a preset in the app's presets folder, or puts an extras file (.obsextras) into the preset it belongs with. Its stream keys and files go inside the preset, on this computer only.
@@ -23,7 +23,7 @@ A **preset** is a complete copy of your OBS setup, kept on this computer: scene 
 ## Three ways a preset is saved
 Each tile shows them in their own colour:
 - **On this computer** (green): the preset itself. It holds everything: all your scenes and settings, your stream keys, and a copy of every file the scenes use.
-- **On GitHub** (blue): a copy that is uploaded every time you save, when **Back up online** is on. **You choose per preset what goes up.** Under **Show details**, **Where each part is kept** has a GitHub column: untick a scene layout, output settings, scripts or a file to keep it only on this computer. The tile says plainly what is **not on GitHub**. Stream keys can never go up (see below).
+- **On GitHub** (blue): a copy that is uploaded every time you save, when **Back up online** is on. **You choose per preset what goes up.** Under **Show details**, **Where each part is kept** has a GitHub column: untick a scene collection, profile, scripts or a file to keep it only on this computer. The tile says plainly what is **not on GitHub**. Stream keys can never go up (see below).
 - **As a file** (orange): the **export** button on the tile makes a setup file, or only the extras (see below).
 
 ## Linking a preset to an OBS
@@ -82,7 +82,7 @@ Stream keys have a row too, with **never** in the GitHub column. GitHub's own "s
 Sources that only exist on one system are swapped for the closest one. Examples: Windows window capture becomes PipeWire screen capture on Linux; Windows application audio capture and PipeWire application audio swap with each other; a Windows window capture with **capture audio** switched on becomes a PipeWire capture plus its own application audio source. You pick the window or program again either way. If the app guessed wrong, open **Show details** on the preset and change **How sources change on other computers**. PipeWire audio needs the PipeWire Audio Capture plugin; the app says so when it is missing.
 
 ## Renaming
-Open **Show details** on a preset to rename the preset, a scene layout, output settings, a scene, or any source. The new name is used everywhere it appears, and if your OBS has the same thing, it is renamed there too (close OBS first). Nothing is left behind under the old name.
+Open **Show details** on a preset to rename the preset, a scene collection, profile, a scene, or any source. The new name is used everywhere it appears, and if your OBS has the same thing, it is renamed there too (close OBS first). Nothing is left behind under the old name.
 
 ## Stream keys
 A stream key is the secret that lets OBS go live on your channel.

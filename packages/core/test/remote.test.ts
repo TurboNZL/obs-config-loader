@@ -145,10 +145,10 @@ describe('publish and bundle-to-repo', () => {
 describe('resolving a conflict from the app', () => {
   const edit = (dir: string, v: string) => {
     const p = nodePath.join(dir, 'collections/main.json')
-    const j = JSON.parse(fs.readFileSync(p, 'utf8')); j.current_scene = v
+    const j = JSON.parse(fs.readFileSync(p, 'utf8')); j.sources.find((s: any) => s.name === 'Chat').settings.css = v
     fs.writeFileSync(p, JSON.stringify(j, null, 4) + '\n')
   }
-  const cur = (dir: string) => JSON.parse(fs.readFileSync(nodePath.join(dir, 'collections/main.json'), 'utf8')).current_scene
+  const cur = (dir: string) => JSON.parse(fs.readFileSync(nodePath.join(dir, 'collections/main.json'), 'utf8')).sources.find((s: any) => s.name === 'Chat').settings.css
 
   it('save: keep the repository\'s version, or keep OBS\'s, of just the clashing lines', async () => {
     for (const [choice, expected] of [['keep-repo', 'From the repo'], ['keep-obs', 'From OBS']] as const) {
@@ -159,7 +159,7 @@ describe('resolving a conflict from the app', () => {
       await captureLive({ host: h, install: inst, dir, name: 'M' })
       edit(dir, 'From the repo'); await commitAll(dir, 'repo edit')
       const scene = nodePath.join(cfg, 'basic/scenes/Main.json')
-      const live = JSON.parse(fs.readFileSync(scene, 'utf8')); live.current_scene = 'From OBS'
+      const live = JSON.parse(fs.readFileSync(scene, 'utf8')); live.sources.find((s: any) => s.name === 'Chat').settings.css = 'From OBS'
       live.sources.push({ id: 'color_source', name: 'Extra', uuid: 'u', settings: {} }); fs.writeFileSync(scene, JSON.stringify(live))
       expect((await captureLive({ host: h, install: inst, dir })).status).toBe('conflict')
       const r = await captureLive({ host: h, install: inst, dir, onConflict: choice })

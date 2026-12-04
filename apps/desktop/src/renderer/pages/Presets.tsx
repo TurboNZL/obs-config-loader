@@ -105,7 +105,7 @@ function SaveSetup({ installs, start, gh, go, onDone, onCancel }: { installs: In
   const [priv, setPriv] = useState(true)
   const [org, setOrg] = useState('')
   const [link, setLink] = useState(true)
-  const [upLayouts, setUpLayouts] = useState<string[] | null>(null) // scene layouts that go online (null: all)
+  const [upLayouts, setUpLayouts] = useState<string[] | null>(null) // scene collections that go online (null: all)
   const [upOutputs, setUpOutputs] = useState<string[] | null>(null)
   const [upScripts, setUpScripts] = useState(true)
   const [upRemote, setUpRemote] = useState(true)
@@ -173,17 +173,16 @@ function SaveSetup({ installs, start, gh, go, onDone, onCancel }: { installs: In
       <div>
         <h3 className="text-sm font-semibold">What to save</h3>
         <p className="text-xs text-muted mb-1">Untick anything you do not want in it.</p>
-        {(install?.collections ?? []).map((c) => <Choice key={'c' + c} checked={scenes.includes(c)} onChange={(on) => toggle(scenes, setScenes, c, on)} title={<>{c} <span className="text-muted">(scene layout)</span></>} />)}
-        {(install?.profiles ?? []).map((c) => <Choice key={'p' + c} checked={outputs.includes(c)} onChange={(on) => toggle(outputs, setOutputs, c, on)} title={<>{c} <span className="text-muted">(output settings)</span></>} />)}
+        {(install?.collections ?? []).map((c) => <Choice key={'c' + c} checked={scenes.includes(c)} onChange={(on) => toggle(scenes, setScenes, c, on)} title={<>{c} <span className="text-muted">(scene collection)</span></>} />)}
+        {(install?.profiles ?? []).map((c) => <Choice key={'p' + c} checked={outputs.includes(c)} onChange={(on) => toggle(outputs, setOutputs, c, on)} title={<>{c} <span className="text-muted">(profile)</span></>} />)}
         {scan?.remoteControl && <Choice checked={remote} onChange={setRemote} title="OBS remote-control settings (WebSocket)" help="The port and password that other programs use to control OBS." />}
         {scan && scan.scripts.length > 0 && <Choice checked={scripts} onChange={setScripts} title={`Scripts: ${scan.scripts.join(', ')}`} help="Kept with the setup so they come along." />}
-        <p className="text-xs text-muted mt-1">OBS calls scene layouts “Scene Collections” and output settings “Profiles”.</p>
       </div>
 
       <div className="space-y-2">
         <h3 className="text-sm font-semibold">Where to keep it</h3>
         <KindPanel kind="local" icon="drive" title="On this computer">
-          <Choice checked={asPreset} onChange={(on) => { setAsPreset(on); if (!on) setOnline(false); if (!on && !toFile) setToFile(true) }} title="As a preset on this computer" help="A complete copy: scene layouts, output settings, scripts, your stream keys and the files your scenes use. You can load it into OBS again, update it, rename it and back it up." />
+          <Choice checked={asPreset} onChange={(on) => { setAsPreset(on); if (!on) setOnline(false); if (!on && !toFile) setToFile(true) }} title="As a preset on this computer" help="A complete copy: scene collections, profiles, scripts, your stream keys and the files your scenes use. You can load it into OBS again, update it, rename it and back it up." />
           {asPreset && <Choice checked={link} onChange={setLink} title={`Link it to ${install?.label ?? 'this OBS'}`} help="A linked preset can be updated from that OBS with one button, and applied back to it. You can unlink it any time and the preset stays as it is." />}
         </KindPanel>
         <KindPanel kind="cloud" icon="cloud" title="On GitHub">
@@ -196,8 +195,8 @@ function SaveSetup({ installs, start, gh, go, onDone, onCancel }: { installs: In
               <OwnerPick value={org} onChange={setOrg} login={gh.login} />
               <Choice checked={priv} onChange={setPriv} title="Keep it private" help={org ? `Only people in ${org} that you let in can see it.` : 'Only you can see it on GitHub.'} />
               <p className="text-xs text-muted pt-1">What goes online (untick what should stay only on this computer; you can change this later):</p>
-              {scenes.map((c) => <Choice key={'ul' + c} checked={(upLayouts ?? scenes).includes(c)} onChange={(on) => setUpLayouts(on ? [...(upLayouts ?? scenes), c] : (upLayouts ?? scenes).filter((x) => x !== c))} title={<>{c} <span className="text-muted">(scene layout)</span></>} />)}
-              {outputs.map((c) => <Choice key={'uo' + c} checked={(upOutputs ?? outputs).includes(c)} onChange={(on) => setUpOutputs(on ? [...(upOutputs ?? outputs), c] : (upOutputs ?? outputs).filter((x) => x !== c))} title={<>{c} <span className="text-muted">(output settings)</span></>} />)}
+              {scenes.map((c) => <Choice key={'ul' + c} checked={(upLayouts ?? scenes).includes(c)} onChange={(on) => setUpLayouts(on ? [...(upLayouts ?? scenes), c] : (upLayouts ?? scenes).filter((x) => x !== c))} title={<>{c} <span className="text-muted">(scene collection)</span></>} />)}
+              {outputs.map((c) => <Choice key={'uo' + c} checked={(upOutputs ?? outputs).includes(c)} onChange={(on) => setUpOutputs(on ? [...(upOutputs ?? outputs), c] : (upOutputs ?? outputs).filter((x) => x !== c))} title={<>{c} <span className="text-muted">(profile)</span></>} />)}
               {scan && scan.scripts.length > 0 && <Choice checked={upScripts} onChange={setUpScripts} title="Scripts" />}
               {scan?.remoteControl && <Choice checked={upRemote} onChange={setUpRemote} title="Remote-control settings (WebSocket)" />}
             </div>
@@ -222,7 +221,7 @@ function SaveSetup({ installs, start, gh, go, onDone, onCancel }: { installs: In
         </>
       )}
       <p className="text-sm text-muted">
-        This will save {plural(scenes.length, 'scene layout')} and {plural(outputs.length, 'output setting')}
+        This will save {plural(scenes.length, 'scene collection')} and {plural(outputs.length, 'profile')}
         {toFile ? (withKeys ? ', with your stream keys in the file' : ', without your stream keys in the file') : ''}.
       </p>
       <div className="flex gap-2">

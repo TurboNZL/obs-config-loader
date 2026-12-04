@@ -57,7 +57,7 @@ describe('merging changes one by one', () => {
     const { cfg, dir, h, inst } = setup()
     await initRepo(dir)
     await captureLive({ host: h, install: inst, dir, name: 'P' })
-    // OBS changes the layout and the output settings
+    // OBS changes the layout and the profile
     const lf = layoutFile(cfg, 'Main')
     const j = JSON.parse(fs.readFileSync(lf, 'utf8')); j.current_scene = 'Other'; fs.writeFileSync(lf, JSON.stringify(j))
     const ini = nodePath.join(cfg, 'basic/profiles/Main/basic.ini')
@@ -84,5 +84,68 @@ describe('merging changes one by one', () => {
     expect(m.collections.map((c) => c.id).sort()).toEqual(['main', 'main2'])
     expect(fs.existsSync(nodePath.join(dir, 'collections/fresh.json'))).toBe(false)
     expect(fs.existsSync(nodePath.join(dir, 'collections/main2.json'))).toBe(true)
+  })
+})
+
+import { mergeJson, commitAll } from '../src/index.js'
+
+describe('merging by scene, not by line', () => {
+  const scene = (name: string, uuid: string) => ({ id: 'scene', name, uuid, settings: { items: [] } })
+  it('combines two scenes added on different computers, and still reports the same setting changed two ways', () => {
+    const base = { name: 'C', current_scene: 'A', sources: [scene('A', 'a')] }
+    const win = { ...base, current_scene: 'Fortnite', sources: [scene('A', 'a'), scene('Fortnite', 'f')] }
+    const lin = { ...base, current_scene: 'Minecraft', sources: [scene('A', 'a'), scene('Minecraft', 'm')] }
+    const r = mergeJson(base, win, lin)
+    expect(r.clashes).toEqual([])
+    expect((r.value as any).sources.map((s: any) => s.name).sort()).toEqual(['A', 'Fortnite', 'Minecraft'])
+
+    const ba = { sources: [{ id: 'window_capture', name: 'Game', uuid: 'g', settings: { w: 1920 } }] }
+    const one = { sources: [{ ...ba.sources[0], settings: { w: 2560 } }] }
+    const two = { sources: [{ ...ba.sources[0], settings: { w: 1280 } }] }
+    const c = mergeJson(ba, one, two)
+    expect(c.clashes.length).toBe(1)
+    expect(c.clashes[0].where).toContain('Source “Game”')
+    // only one side changed a setting: it just updates
+    expect(mergeJson(ba, one, ba).clashes).toEqual([])
+    expect((mergeJson(ba, one, ba).value as any).sources[0].settings.w).toBe(2560)
+  })
+
+  it('a save from OBS combines with a different scene that came from GitHub', async () => {
+    const { cfg, dir, h, inst } = setup()
+    await initRepo(dir)
+    await captureLive({ host: h, install: inst, dir, name: 'P' })
+    const add = (file: string, name: string) => {
+      const j = JSON.parse(fs.readFileSync(file, 'utf8'))
+      j.sources.push({ id: 'scene', name, uuid: 'u-' + name, settings: { items: [] } })
+      fs.writeFileSync(file, JSON.stringify(j, null, 4) + '\n')
+    }
+    // "GitHub" (the preset) gets a Minecraft scene; OBS gets a Fortnite scene next to it
+    add(nodePath.join(dir, 'collections/main.json'), 'Minecraft')
+    await commitAll(dir, 'Minecraft from the other computer')
+    add(layoutFile(cfg, 'Main'), 'Fortnite')
+    const r = await captureLive({ host: h, install: inst, dir })
+    expect(r.status).toBe('committed')
+    const names = JSON.parse(fs.readFileSync(nodePath.join(dir, 'collections/main.json'), 'utf8')).sources.map((s: any) => s.name)
+    expect(names).toEqual(expect.arrayContaining(['Minecraft', 'Fortnite']))
+  })
+})
+
+describe('choosing scene by scene', () => {
+  it('lists scenes and sources by name, and keeps the preset’s version of just the ones chosen', async () => {
+    const { cfg, dir, h, inst } = setup()
+    await initRepo(dir)
+    await captureLive({ host: h, install: inst, dir, name: 'P' })
+    const f = layoutFile(cfg, 'Main')
+    const j = JSON.parse(fs.readFileSync(f, 'utf8'))
+    j.sources.push({ id: 'scene', name: 'Fortnite', uuid: 'u-fn', settings: { items: [] } })
+    j.sources.find((s: any) => s.name === 'Chat').settings.css = 'b{}'
+    fs.writeFileSync(f, JSON.stringify(j))
+    const dry = await captureLive({ host: h, install: inst, dir, dryRun: true, withDiff: true })
+    const items = dry.status === 'changes' ? dry.details!.find((d) => d.file === 'collections/main.json')!.items! : []
+    expect(items.map((i) => `${i.status}:${i.label}`)).toEqual(['added:Scene “Fortnite”', 'changed:Source “Chat”'])
+    await captureLive({ host: h, install: inst, dir, keepPresetParts: { 'collections/main.json': ['u-chat'] } })
+    const saved = JSON.parse(fs.readFileSync(nodePath.join(dir, 'collections/main.json'), 'utf8'))
+    expect(saved.sources.map((s: any) => s.name)).toContain('Fortnite')
+    expect(saved.sources.find((s: any) => s.name === 'Chat').settings.css).toBe('a{}')
   })
 })

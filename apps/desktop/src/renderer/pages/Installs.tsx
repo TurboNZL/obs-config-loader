@@ -75,7 +75,7 @@ function InstallCard({ i, refresh, go }: { i: InstallInfo; refresh: () => Promis
       <p className="mono text-muted">{i.configDir}</p>
       {i.configExists && (
         <p className="text-sm text-muted">
-          {i.collections.length} scene layout{i.collections.length === 1 ? '' : 's'}, {i.profiles.length} output setting{i.profiles.length === 1 ? '' : 's'}
+          {i.collections.length} scene collection{i.collections.length === 1 ? '' : 's'}, {i.profiles.length} profile{i.profiles.length === 1 ? '' : 's'}
           {i.collections.length > 0 && <>: {i.collections.slice(0, 4).join(', ')}{i.collections.length > 4 ? '…' : ''}</>}
         </p>
       )}
@@ -164,7 +164,7 @@ function NewInstance({ installs, refresh }: { installs: InstallInfo[]; refresh: 
         <Message tone="warn">Flatpak is new ground for this: the app starts it and then checks that it really got its own settings folder, and tells you if it did not.</Message>
       )}
       <Field label="Name"><input className="input w-full px-2 py-1.5" value={name} onChange={(e) => setName(e.target.value)} /></Field>
-      <label className="flex items-start gap-2 text-sm"><input className="mt-1" type="checkbox" checked={copy} onChange={(e) => setCopy(e.target.checked)} /> <span>Start with a copy of that OBS's scenes and output settings instead<span className="block text-xs text-muted">This includes the stream keys saved in them. Plugins are never copied.</span></span></label>
+      <label className="flex items-start gap-2 text-sm"><input className="mt-1" type="checkbox" checked={copy} onChange={(e) => setCopy(e.target.checked)} /> <span>Start with a copy of that OBS's scenes and profile instead<span className="block text-xs text-muted">This includes the stream keys saved in them. Plugins are never copied.</span></span></label>
       <button className="btn btn-accent px-4 py-2" disabled={busy || !!reason || !name.trim() || !baseId || !(base && canBase(base))} onClick={async () => {
         setBusy(true); setError(null)
         const r = await window.obsLoader.instances.create({ baseId, name: name.trim(), copySettings: copy })

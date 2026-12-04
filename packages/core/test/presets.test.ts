@@ -139,7 +139,7 @@ describe('renaming inside a preset', () => {
     return s
   }
 
-  it('renames the preset, a scene layout and output settings, keeping files and the active choice in step', async () => {
+  it('renames the preset, a scene collection and profile, keeping files and the active choice in step', async () => {
     const { dir } = await preset()
     expect(renamePreset(dir, 'Evening show')).toEqual(['manifest.json'])
     expect(readBundleDir(dir).manifest.name).toBe('Evening show')
@@ -192,7 +192,7 @@ describe('renaming inside a preset', () => {
     const { dir } = await preset()
     const before = fs.readFileSync(nodePath.join(dir, 'collections/main.json'), 'utf8')
     expect(() => renameSceneOrSource(dir, 'main', 'Scene', 'Overlay')).toThrow(RenameError)
-    expect(() => renameSceneOrSource(dir, 'main', 'Nope', 'X')).toThrow(/not in this scene layout/)
+    expect(() => renameSceneOrSource(dir, 'main', 'Nope', 'X')).toThrow(/not in this scene collection/)
     expect(() => renamePreset(dir, '   ')).toThrow(/Type a name/)
     expect(() => renameSceneLayout(dir, 'main', 'a/b')).toThrow(/cannot contain/)
     expect(fs.readFileSync(nodePath.join(dir, 'collections/main.json'), 'utf8')).toBe(before)
@@ -312,7 +312,7 @@ describe('remembered stream keys', () => {
 })
 
 describe('renaming in OBS itself', () => {
-  it('renames a scene layout, output settings and a scene in an OBS settings folder, and the active choice follows', async () => {
+  it('renames a scene collection, profile and a scene in an OBS settings folder, and the active choice follows', async () => {
     const { renameLayoutInObs, renameOutputInObs, renameSourceInObs, obsHasLayout, obsHasOutput } = await import('../src/index.js')
     const { cfg } = setup()
     renameLayoutInObs(cfg, 'Main', 'Show')
@@ -328,6 +328,6 @@ describe('renaming in OBS itself', () => {
     const j = JSON.parse(fs.readFileSync(nodePath.join(cfg, 'basic/scenes/Show.json'), 'utf8'))
     expect(j.current_scene).toBe('Gameplay')
     expect(() => renameLayoutInObs(cfg, 'Show', 'Show')).not.toThrow()
-    expect(() => renameLayoutInObs(cfg, 'Missing', 'X')).toThrow(/no scene layout/)
+    expect(() => renameLayoutInObs(cfg, 'Missing', 'X')).toThrow(/no scene collection/)
   })
 })

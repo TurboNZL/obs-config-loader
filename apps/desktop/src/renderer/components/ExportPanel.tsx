@@ -60,8 +60,8 @@ export function ExportPanel({ repo, onDone, onClose }: { repo: RepoInfo; onDone:
         {d && (
           <div className="space-y-1">
             <h3 className="text-sm font-semibold">Parts</h3>
-            {d.layouts.map((l) => <Choice key={l.id} checked={!left.collections.includes(l.id)} onChange={(on) => setLeft({ ...left, collections: toggle(left.collections, l.id, !on) })} title={`Scene layout “${l.name}”`} />)}
-            {d.outputs.map((o) => <Choice key={o.id} checked={!left.profiles.includes(o.id)} onChange={(on) => setLeft({ ...left, profiles: toggle(left.profiles, o.id, !on) })} title={`Output settings “${o.name}”`} help={o.systems?.length ? `Saved on ${o.systems.join(', ')}` : undefined} />)}
+            {d.layouts.map((l) => <Choice key={l.id} checked={!left.collections.includes(l.id)} onChange={(on) => setLeft({ ...left, collections: toggle(left.collections, l.id, !on) })} title={`Scene collection “${l.name}”`} />)}
+            {d.outputs.map((o) => <Choice key={o.id} checked={!left.profiles.includes(o.id)} onChange={(on) => setLeft({ ...left, profiles: toggle(left.profiles, o.id, !on) })} title={`Profile “${o.name}”`} help={o.systems?.length ? `Saved on ${o.systems.join(', ')}` : undefined} />)}
             {d.scripts.length > 0 && <Choice checked={!left.scripts} onChange={(on) => setLeft({ ...left, scripts: !on })} title={`Scripts and the files beside them (${d.scripts[0]}…)`} />}
             {d.remoteControl && <Choice checked={!left.remoteControl} onChange={(on) => setLeft({ ...left, remoteControl: !on })} title="Remote-control settings (the password is never inside)" />}
           </div>

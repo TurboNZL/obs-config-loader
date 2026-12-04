@@ -1,5 +1,5 @@
 // End-to-end run of presets through the screens: the app's own folder, the Settings folder choice, what a preset says it
-// needs (OBS version, plugins, scripts, remote control), renaming a preset / scene layout / output settings / scene
+// needs (OBS version, plugins, scripts, remote control), renaming a preset / scene collection / profile / scene
 // (in the preset AND in OBS), and exporting a preset to a file.
 //   xvfb-run -a node e2e/e2e-presets.cjs     (after `pnpm --filter @obs-config-loader/desktop build`)
 const { _electron: electron } = require('playwright')
@@ -83,22 +83,22 @@ fs.writeFileSync(path.join(cfg, 'plugin_manager/modules.json'), JSON.stringify([
   check('remote control is mentioned', txt.includes('remote-control'))
   await page.screenshot({ path: OUT + '/p2-details.png', fullPage: true })
 
-  console.log('3. rename a scene layout, output settings and a scene: in the preset and in OBS')
+  console.log('3. rename a scene collection, profile and a scene: in the preset and in OBS')
   const rename = async (label, value, to) => {
     await show.locator(`.bt-row:has(span:text-is("${label}")):has(span:text-is("${value}")) button:has-text("Rename")`).first().click()
     await show.locator(`input[aria-label="New name for ${value}"]`).fill(to)
     await show.locator(`input[aria-label="New name for ${value}"] >> xpath=.. >> button:has-text("Rename")`).click()
   }
-  await rename('Scene layout', 'Main', 'Gameplay')
-  await show.locator('.bt-row:has-text("Scene layout"):has-text("Gameplay")').waitFor()
+  await rename('Scene collection', 'Main', 'Gameplay')
+  await show.locator('.bt-row:has-text("Scene collection"):has-text("Gameplay")').waitFor()
   check('preset has the new layout file', fs.existsSync(path.join(defaultRoot, 'Show/collections/gameplay.json')) && !fs.existsSync(path.join(defaultRoot, 'Show/collections/main.json')))
   check('OBS has it too, and the old one is gone', fs.existsSync(path.join(cfg, 'basic/scenes/Gameplay.json')) && !fs.existsSync(path.join(cfg, 'basic/scenes/Main.json')))
   check('OBS opens the renamed layout next time', fs.readFileSync(path.join(cfg, 'user.ini'), 'utf8').includes('SceneCollection=Gameplay'))
 
-  await rename('Output settings', 'Main', 'High quality')
-  await show.locator('.bt-row:has-text("Output settings"):has-text("High quality")').waitFor()
-  check('output settings renamed in the preset and in OBS', fs.existsSync(path.join(defaultRoot, 'Show/profiles/high-quality/basic.ini')) && fs.existsSync(path.join(cfg, 'basic/profiles/High quality/basic.ini')))
-  check('the stream key stayed in OBS\'s output settings', fs.readFileSync(path.join(cfg, 'basic/profiles/High quality/service.json'), 'utf8').includes('live_SECRET'))
+  await rename('Profile', 'Main', 'High quality')
+  await show.locator('.bt-row:has-text("Profile"):has-text("High quality")').waitFor()
+  check('profile renamed in the preset and in OBS', fs.existsSync(path.join(defaultRoot, 'Show/profiles/high-quality/basic.ini')) && fs.existsSync(path.join(cfg, 'basic/profiles/High quality/basic.ini')))
+  check('the stream key stayed in OBS\'s profile', fs.readFileSync(path.join(cfg, 'basic/profiles/High quality/service.json'), 'utf8').includes('live_SECRET'))
 
   await rename('Scene', 'Scene', 'Starting')
   await show.locator('.bt-row:has(span:text-is("Starting"))').first().waitFor()
@@ -133,7 +133,7 @@ fs.writeFileSync(path.join(cfg, 'plugin_manager/modules.json'), JSON.stringify([
   const zip = await JSZip.loadAsync(fs.readFileSync(bundle))
   const names = Object.keys(zip.files)
   const all = (await Promise.all(names.filter((n) => !zip.files[n].dir).map((n) => zip.files[n].async('string')))).join('\n')
-  check('the file has the scene layout, output settings, script and remote-control settings', names.some((n) => n.startsWith('collections/gameplay')) && names.some((n) => n.startsWith('profiles/high-quality')) && names.some((n) => n.startsWith('scripts/')) && names.includes('global/obs-websocket.json'))
+  check('the file has the scene collection, profile, script and remote-control settings', names.some((n) => n.startsWith('collections/gameplay')) && names.some((n) => n.startsWith('profiles/high-quality')) && names.some((n) => n.startsWith('scripts/')) && names.includes('global/obs-websocket.json'))
   check('no stream key or password inside', !all.includes('live_SECRET') && !all.includes('ws-SECRET'))
   check('the big file is inside by default now (every file is ticked)', names.some((n) => n.endsWith('intro.mp4')))
   const fileM = JSON.parse(await zip.files['manifest.json'].async('string'))
@@ -400,7 +400,7 @@ fs.writeFileSync(path.join(cfg, 'plugin_manager/modules.json'), JSON.stringify([
     check('it does not claim OBS made changes', !/has \d+ changes? this preset does not have yet/.test(t))
     await o.locator('button:text-is("Sync")').click()
     await o.locator('text=/would remove things from the preset/').waitFor({ timeout: 30000 })
-    check('updating from it asks first, and names what would go', (await o.innerText()).includes('Scene layout'))
+    check('updating from it asks first, and names what would go', (await o.innerText()).includes('Scene collection'))
     check('nothing was removed by asking', fs.readdirSync(path.join(gitDir, 'collections')).length > 0)
     await page.screenshot({ path: OUT + '/p10-unsynced.png', fullPage: true })
     // the way out that keeps the preset: put it into OBS (one click, authoritative), and the "not compared" notice is gone afterwards

@@ -11,7 +11,9 @@ import { Details, RenameOnline, type Msg } from './PresetDetails'
 import { OwnerPick } from './OwnerPick'
 import { SetupSteps } from './SetupSteps'
 
-type Pending = { kind: 'save'; files: string[] } | { kind: 'pull'; files: string[] } | null
+type Pending = { kind: 'save'; files: string[]; clashes?: string[] } | { kind: 'pull'; files: string[]; clashes?: string[] } | null
+/** Clashes in words (“Scene “Minecraft” › Source “Game”: capture window”), without the name of the file they are in. */
+const clashWords = (c?: { where: string }[]) => (c ?? []).map((x) => x.where.replace(/^[^:]+\.json: /, ''))
 
 /** One preset as a tile: what is in it, how it stands against the linked OBS (this computer) and against GitHub, and what you can do. */
 export function PresetTile({ repo, installs, gh, refresh, patch, apply, go, notify, wide, onWide, tick }: {
@@ -34,6 +36,18 @@ export function PresetTile({ repo, installs, gh, refresh, patch, apply, go, noti
   const [pending, setPending] = useState<string[] | null>(null)
   const [showDiff, setShowDiff] = useState(false)
   const [merging, setMerging] = useState(false)
+  const [resetAsk, setResetAsk] = useState(false)
+  const resetToCloud = async () => {
+    setBusy(true); setMsg(null)
+    try {
+      const c = await window.obsLoader.repos.check(repo.path); patch(c.repo)
+      const r = await window.obsLoader.repos.useOnline(repo.path)
+      if (!r.ok) { setMsg({ tone: 'bad', text: r.error }); return }
+      setResetAsk(false); setOpen(false)
+      notify({ tone: 'good', text: `“${repo.name}” now matches its GitHub copy.` })
+      await refresh()
+    } finally { setBusy(false) }
+  }
   const [linking, setLinking] = useState(false)
   const [linkTo, setLinkTo] = useState('')
   const [ghName, setGhName] = useState(repo.name.replace(/^obs-config-/i, ''))
@@ -94,7 +108,7 @@ export function PresetTile({ repo, installs, gh, refresh, patch, apply, go, noti
   const [checked, setChecked] = useState(false)
   const [cmp, setCmp] = useState<OnlineComparison | null>(null)
   // a sync that met a real clash with GitHub: the latest update on each side is shown, and one is chosen for the clashing parts
-  const [clash, setClash] = useState<{ files: string[]; cmp: OnlineComparison | null } | null>(null)
+  const [clash, setClash] = useState<{ files: string[]; clashes?: string[]; cmp: OnlineComparison | null } | null>(null)
   useEffect(() => { if (online) void window.obsLoader.repos.check(repo.path).then((r) => { setChecked(true); patch(r.repo) }); else setChecked(true) }, [repo.path, online, tick]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (online && checked && (st.behind > 0 || st.ahead > 0)) void window.obsLoader.repos.compare(repo.path).then(setCmp); else setCmp(null) }, [online, checked, st.behind, st.ahead, repo.path])
 
@@ -170,7 +184,7 @@ export function PresetTile({ repo, installs, gh, refresh, patch, apply, go, noti
     if (r.status === 'would-remove') { setRemoveAsk(r.removes); setMsg(null); return }
     setDirtyAsk(null); setConflict(null); setRemoveAsk(null)
     if (r.status === 'error') { setMsg({ tone: 'bad', text: r.message }); return }
-    if (r.status === 'conflict') { setConflict({ kind: 'save', files: r.conflicts }); setMsg(null); return }
+    if (r.status === 'conflict') { setConflict({ kind: 'save', files: r.conflicts, clashes: clashWords(r.clashes) }); setMsg(null); return }
     const extra = [
       r.keysRemembered ? `${r.keysRemembered} stream key${r.keysRemembered === 1 ? '' : 's'} kept in the preset` : '',
       r.upload === 'uploaded' ? 'backed up online' : '',
@@ -206,7 +220,7 @@ export function PresetTile({ repo, installs, gh, refresh, patch, apply, go, noti
         const c = await window.obsLoader.repos.check(repo.path); patch(c.repo)
         if (c.repo.status.behind > 0) {
           const p = await window.obsLoader.repos.pull(repo.path, choice === 'mine' ? 'keep-mine' : choice === 'theirs' ? 'keep-theirs' : 'abort')
-          if (p.status === 'conflict') { setClash({ files: p.conflicts, cmp: await window.obsLoader.repos.compare(repo.path) }); stop = true }
+          if (p.status === 'conflict') { setClash({ files: p.conflicts, clashes: clashWords(p.clashes), cmp: await window.obsLoader.repos.compare(repo.path) }); stop = true }
           else if (p.status === 'error') { setMsg({ tone: 'bad', text: p.message }); stop = true }
           else if (p.status === 'dirty') { setMsg({ tone: 'warn', text: `Some files in the preset were changed by hand (${p.files.length}) and this preset is not linked to an OBS to keep them from, so they were not combined with GitHub.` }); stop = true }
           else if (p.status === 'updated') did.push('got the newest from GitHub')
@@ -255,7 +269,7 @@ export function PresetTile({ repo, installs, gh, refresh, patch, apply, go, noti
   }
 
   const counts = ov ? [
-    plural(ov.layouts.length, 'scene layout'), plural(ov.outputs.length, 'output setting'),
+    plural(ov.layouts.length, 'scene collection'), plural(ov.outputs.length, 'profile'),
     ...(ov.files.length ? [`${plural(ov.files.length, 'file')} (${size(ov.files.reduce((n, f) => n + f.size, 0))})`] : []),
     ...(ov.keys.count ? [plural(ov.keys.count, 'stream key')] : []),
   ] : []
@@ -382,7 +396,7 @@ export function PresetTile({ repo, installs, gh, refresh, patch, apply, go, noti
 
       {clash && (
         <Message tone="bad">
-          <strong>This computer and GitHub both changed {clash.files.map(friendlyFile).join('; ')}.</strong> Everything else was combined. Choose whose version to keep for just that part.
+          <strong>This computer and GitHub changed the very same thing differently: {clash.clashes?.length ? clash.clashes.slice(0, 6).join('; ') : clash.files.map(friendlyFile).join('; ')}.</strong> Everything else was combined. Choose whose version to keep for just that part.
           {clash.cmp?.mine && clash.cmp?.theirs && (
             <ul className="mt-1 space-y-0.5 text-sm">
               <li><strong>This computer:</strong> last update {new Date(clash.cmp.mine.date).toLocaleString()}, “{clash.cmp.mine.subject}”.</li>
@@ -422,7 +436,7 @@ export function PresetTile({ repo, installs, gh, refresh, patch, apply, go, noti
 
       {conflict && (
         <Message tone="bad">
-          The preset and OBS both changed the same part of {conflict.files.join(', ')}. Everything else combines fine; choose whose version to keep for just that part.
+          The preset and OBS changed the very same thing differently: {conflict.clashes?.length ? conflict.clashes.slice(0, 6).join('; ') : conflict.files.map(friendlyFile).join('; ')}. Everything else combined fine; choose whose version to keep for just that.
           <div className="mt-2 flex gap-2 flex-wrap">
             <button className="btn btn-accent px-3 py-1" disabled={busy} onClick={() => save(false, 'keep-repo')}>Keep the preset's version</button>
             <button className="btn px-3 py-1" disabled={busy} onClick={() => save(false, 'keep-obs')}>Keep OBS's version</button>
@@ -484,6 +498,20 @@ export function PresetTile({ repo, installs, gh, refresh, patch, apply, go, noti
             <Choice checked disabled={busy} onChange={(on) => !on && toggleOnline(false)} title="Back up online (GitHub)" help="Every save is uploaded automatically, so a copy is always on GitHub." />
           </div> : <p className="text-sm text-muted">This preset is not backed up online. Switch on “Back up online” on the tile to give it a GitHub copy.</p>}
           {online && gh.connected && repo.online && <RenameOnline repo={repo} refresh={refresh} notify={notify} />}
+          {online && (
+            <div className="space-y-1">
+              <h3 className="font-semibold text-sm">Reset to the GitHub copy</h3>
+              {!resetAsk ? <button className="btn px-3 py-1.5" disabled={busy} onClick={() => setResetAsk(true)}>Reset this preset to the GitHub copy…</button> : (
+                <div className="space-y-1 text-sm">
+                  <p>Make this preset exactly what is on GitHub? Anything saved only on this computer since the last upload is set aside (it stays in History and can be brought back). Things that are not on GitHub (stream keys, files kept only here, parts you chose not to upload) are not touched, and OBS itself is not changed until you press Sync.</p>
+                  <div className="flex gap-2">
+                    <button className="btn btn-accent px-3 py-1" disabled={busy} onClick={() => void resetToCloud()}>Yes, reset</button>
+                    <button className="btn px-3 py-1" onClick={() => setResetAsk(false)}>Cancel</button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
           <div className="space-y-1">
             <h3 className="font-semibold text-sm">Online address</h3>
             {repo.remoteUrl && !editRemote ? (

@@ -485,7 +485,7 @@ export function exportBundle(opts: ExportOptions): Bundle {
           continue
         }
         // a JSON file that cannot be read cannot be scrubbed: it is left out, never copied as it is (it may hold a stream key)
-        col.warnings.push(`${f} (in the output settings “${dir}”) could not be read, so it was left out. It may hold a key or password.`)
+        col.warnings.push(`${f} (in the profile “${dir}”) could not be read, so it was left out. It may hold a key or password.`)
         continue
       } else if (f === 'basic.ini') {
         const text = fs.readFileSync(full, 'utf8')
@@ -494,7 +494,7 @@ export function exportBundle(opts: ExportOptions): Bundle {
         continue
       }
       const raw = fs.readFileSync(full)
-      if (DATA_FILE.test(f) && looksSecret(raw.toString('utf8'))) { col.warnings.push(`${f} (in the output settings “${dir}”) looks like it holds a password or key, so it was left out.`); continue }
+      if (DATA_FILE.test(f) && looksSecret(raw.toString('utf8'))) { col.warnings.push(`${f} (in the profile “${dir}”) looks like it holds a password or key, so it was left out.`); continue }
       files.set(rel, raw)
     }
     profiles.push({ id, name: display, dir: base, ...(sanitizeFileName(display) !== dir ? { dirName: dir } : {}) })

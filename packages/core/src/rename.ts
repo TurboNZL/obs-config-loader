@@ -37,17 +37,17 @@ export function renamePreset(dir: string, newName: string): string[] {
   return ['manifest.json']
 }
 
-/** A scene layout (OBS: "Scene Collection"). Its file and the per-OS file next to it are renamed with it. */
+/** A scene collection (OBS: "Scene Collection"). Its file and the per-OS file next to it are renamed with it. */
 export function renameSceneLayout(dir: string, id: string, newName: string): string[] {
   const name = need(newName)
   const b = readBundleDir(dir, { keepMissing: true })
   const c = b.manifest.collections.find((x) => x.id === id)
-  if (!c) throw new RenameError('That scene layout is not in this preset any more.')
+  if (!c) throw new RenameError('That scene collection is not in this preset any more.')
   if (c.name === name) return []
-  if (b.manifest.collections.some((x) => x.id !== id && x.name.toLowerCase() === name.toLowerCase())) throw new RenameError(`This preset already has a scene layout called “${name}”.`)
+  if (b.manifest.collections.some((x) => x.id !== id && x.name.toLowerCase() === name.toLowerCase())) throw new RenameError(`This preset already has a scene collection called “${name}”.`)
   const newId = slug(name)
   const taken = b.manifest.collections.some((x) => x.id !== id && x.id === newId)
-  if (taken) throw new RenameError(`“${name}” is too close to another scene layout's name. Pick a different name.`)
+  if (taken) throw new RenameError(`“${name}” is too close to another scene collection's name. Pick a different name.`)
   const newFile = `collections/${newId}.json`
   const changed = ['manifest.json']
   const raw = JSON.parse(fs.readFileSync(nodePath.join(dir, c.file), 'utf8'))
@@ -69,9 +69,9 @@ export function renameOutputSetting(dir: string, id: string, newName: string): s
   const name = need(newName)
   const b = readBundleDir(dir, { keepMissing: true })
   const p = b.manifest.profiles.find((x) => x.id === id)
-  if (!p) throw new RenameError('That output setting is not in this preset any more.')
+  if (!p) throw new RenameError('That profile is not in this preset any more.')
   if (p.name === name) return []
-  if (b.manifest.profiles.some((x) => x.id !== id && x.name.toLowerCase() === name.toLowerCase())) throw new RenameError(`This preset already has output settings called “${name}”.`)
+  if (b.manifest.profiles.some((x) => x.id !== id && x.name.toLowerCase() === name.toLowerCase())) throw new RenameError(`This preset already has a profile called “${name}”.`)
   const newId = slug(name)
   if (b.manifest.profiles.some((x) => x.id !== id && x.id === newId)) throw new RenameError(`“${name}” is too close to another one's name. Pick a different name.`)
   const newDir = `profiles/${newId}`
@@ -87,7 +87,7 @@ export function renameOutputSetting(dir: string, id: string, newName: string): s
   return ['manifest.json', old, newDir]
 }
 
-/** Every place in a scene layout that points at a source by its name. */
+/** Every place in a scene collection that points at a source by its name. */
 export function renameSourceInJson(json: any, from: string, to: string): number {
   let n = 0
   for (const s of json.sources ?? []) {
@@ -99,17 +99,17 @@ export function renameSourceInJson(json: any, from: string, to: string): number 
   return n
 }
 
-/** A scene or any other source inside one scene layout. Everything that uses it keeps working under the new name. */
+/** A scene or any other source inside one scene collection. Everything that uses it keeps working under the new name. */
 export function renameSceneOrSource(dir: string, collectionId: string, from: string, newName: string): string[] {
   const to = need(newName)
   const b = readBundleDir(dir, { keepMissing: true })
   const c = b.manifest.collections.find((x) => x.id === collectionId)
-  if (!c) throw new RenameError('That scene layout is not in this preset any more.')
+  if (!c) throw new RenameError('That scene collection is not in this preset any more.')
   const full = nodePath.join(dir, c.file)
   const json = JSON.parse(fs.readFileSync(full, 'utf8'))
-  if (!(json.sources ?? []).some((s: any) => s.name === from)) throw new RenameError(`“${from}” is not in this scene layout.`)
+  if (!(json.sources ?? []).some((s: any) => s.name === from)) throw new RenameError(`“${from}” is not in this scene collection.`)
   if (from === to) return []
-  if ((json.sources ?? []).some((s: any) => s.name === to)) throw new RenameError(`There is already something called “${to}” in this scene layout.`)
+  if ((json.sources ?? []).some((s: any) => s.name === to)) throw new RenameError(`There is already something called “${to}” in this scene collection.`)
   renameSourceInJson(json, from, to)
   fs.writeFileSync(full, JSON.stringify(json, null, 4) + '\n')
   const changed = [c.file]
@@ -125,7 +125,7 @@ export function renameSceneOrSource(dir: string, collectionId: string, from: str
   return changed
 }
 
-/** Names of the scenes and other things in a saved scene layout, for the rename list. */
+/** Names of the scenes and other things in a saved scene collection, for the rename list. */
 export function listNames(dir: string, collectionId: string): { scenes: string[]; sources: string[] } {
   const b = readBundleDir(dir, { keepMissing: true })
   const c = b.manifest.collections.find((x) => x.id === collectionId)
@@ -136,7 +136,7 @@ export function listNames(dir: string, collectionId: string): { scenes: string[]
 }
 
 /**
- * Sources in a saved scene layout that only exist on some systems (screen, window and sound capture): what the translation
+ * Sources in a saved scene collection that only exist on some systems (screen, window and sound capture): what the translation
  * settings are about. `kind` is the source id a choice for the whole kind is stored under; `key` is this source's own.
  */
 export function listPlatformSources(dir: string, collectionId: string): { key: string; name: string; kind: string }[] {
@@ -160,42 +160,42 @@ export function listPlatformSources(dir: string, collectionId: string): { key: s
 const fileSafe = (n: string) => n.replace(/[\\/:*?"<>|\0]/g, '_')
 
 /**
- * Rename a scene layout in an OBS settings folder (its file, the name inside it, and the "current" choice in global.ini).
+ * Rename a scene collection in an OBS settings folder (its file, the name inside it, and the "current" choice in global.ini).
  * OBS must not be running: it rewrites its files when it quits and would undo this.
  */
 export function renameLayoutInObs(configDir: string, from: string, newName: string, fromFile: string = from): void {
   const to = need(newName)
   const dir = nodePath.join(configDir, 'basic', 'scenes')
   const src = nodePath.join(dir, fileSafe(fromFile) + '.json'), dst = nodePath.join(dir, fileSafe(to) + '.json')
-  if (!fs.existsSync(src)) throw new RenameError(`OBS has no scene layout called “${from}”.`)
-  if (src !== dst && fs.existsSync(dst)) throw new RenameError(`OBS already has a scene layout called “${to}”.`)
+  if (!fs.existsSync(src)) throw new RenameError(`OBS has no scene collection called “${from}”.`)
+  if (src !== dst && fs.existsSync(dst)) throw new RenameError(`OBS already has a scene collection called “${to}”.`)
   const json = JSON.parse(fs.readFileSync(src, 'utf8')); json.name = to
   fs.writeFileSync(dst, JSON.stringify(json, null, 4) + '\n')
   if (src !== dst) fs.rmSync(src)
   renameActive(configDir, 'collection', from, fileSafe(fromFile), to, fileSafe(to))
 }
 
-/** Rename output settings in an OBS settings folder (folder, the name in basic.ini, global.ini). */
+/** Rename a profile in an OBS settings folder (folder, the name in basic.ini, global.ini). */
 export function renameOutputInObs(configDir: string, from: string, newName: string, fromDir: string = from): void {
   const to = need(newName)
   const root = nodePath.join(configDir, 'basic', 'profiles')
   const src = nodePath.join(root, fileSafe(fromDir)), dst = nodePath.join(root, fileSafe(to))
-  if (!fs.existsSync(src)) throw new RenameError(`OBS has no output settings called “${from}”.`)
-  if (src !== dst && fs.existsSync(dst)) throw new RenameError(`OBS already has output settings called “${to}”.`)
+  if (!fs.existsSync(src)) throw new RenameError(`OBS has no profile called “${from}”.`)
+  if (src !== dst && fs.existsSync(dst)) throw new RenameError(`OBS already has a profile called “${to}”.`)
   if (src !== dst) fs.renameSync(src, dst)
   const ini = nodePath.join(dst, 'basic.ini')
   if (fs.existsSync(ini)) fs.writeFileSync(ini, setIni(fs.readFileSync(ini, 'utf8'), 'General', 'Name', to))
   renameActive(configDir, 'profile', from, fileSafe(fromDir), to, fileSafe(to))
 }
 
-/** Rename a scene or source inside one scene layout in an OBS settings folder. Returns false when OBS has no such thing. */
+/** Rename a scene or source inside one scene collection in an OBS settings folder. Returns false when OBS has no such thing. */
 export function renameSourceInObs(configDir: string, layout: string, from: string, newName: string): boolean {
   const to = need(newName)
   const file = nodePath.join(configDir, 'basic', 'scenes', fileSafe(layout) + '.json')
   if (!fs.existsSync(file)) return false
   const json = JSON.parse(fs.readFileSync(file, 'utf8'))
   if (!(json.sources ?? []).some((s: any) => s.name === from)) return false
-  if ((json.sources ?? []).some((s: any) => s.name === to)) throw new RenameError(`There is already something called “${to}” in OBS's scene layout “${layout}”.`)
+  if ((json.sources ?? []).some((s: any) => s.name === to)) throw new RenameError(`There is already something called “${to}” in OBS's scene collection “${layout}”.`)
   renameSourceInJson(json, from, to)
   fs.writeFileSync(file, JSON.stringify(json, null, 4) + '\n')
   return true
@@ -217,7 +217,7 @@ export function missingFilesInObs(configDir: string): string[] {
 }
 
 /**
- * A file the scenes use was renamed or moved: point every source at the new path (exact matches only), in every scene layout of an
+ * A file the scenes use was renamed or moved: point every source at the new path (exact matches only), in every scene collection of an
  * OBS settings folder. OBS must not be running. Returns how many places were changed.
  */
 export function replacePathInObs(configDir: string, from: string, to: string): number {
@@ -246,35 +246,35 @@ export const obsHasLayout = (configDir: string, name: string) => fs.existsSync(n
 export const obsHasOutput = (configDir: string, name: string) => fs.existsSync(nodePath.join(configDir, 'basic', 'profiles', fileSafe(name)))
 
 /**
- * Delete a scene layout from an OBS settings folder, by its exact file name (two layouts can show the same name inside OBS).
+ * Delete a scene collection from an OBS settings folder, by its exact file name (two layouts can show the same name inside OBS).
  * OBS must be closed. The layout OBS opens with cannot be deleted: choose another one in OBS first. Returns false when it is not there.
  */
 export function removeLayoutFromObs(configDir: string, fileName: string): boolean {
   const file = nodePath.join(configDir, 'basic', 'scenes', fileSafe(fileName) + '.json')
   if (!fs.existsSync(file)) return false
   const a = readActive(configDir)
-  if (a.collectionFile === fileSafe(fileName)) throw new RenameError(`OBS opens with the scene layout “${fileName}”. Choose another one in OBS first, then remove this one.`)
+  if (a.collectionFile === fileSafe(fileName)) throw new RenameError(`OBS opens with the scene collection “${fileName}”. Choose another one in OBS first, then remove this one.`)
   fs.rmSync(file, { force: true })
   fs.rmSync(file + '.bak', { force: true })
   return true
 }
 
-/** Delete output settings (an OBS profile folder) from an OBS settings folder, by exact folder name. OBS must be closed. */
+/** Delete a profile (its folder) from an OBS settings folder, by exact folder name. OBS must be closed. */
 export function removeOutputFromObs(configDir: string, dirName: string): boolean {
   const dir = nodePath.join(configDir, 'basic', 'profiles', fileSafe(dirName))
   if (!fs.existsSync(dir)) return false
   const a = readActive(configDir)
-  if (a.profileDir === fileSafe(dirName)) throw new RenameError(`OBS opens with the output settings “${dirName}”. Choose other ones in OBS first, then remove these.`)
+  if (a.profileDir === fileSafe(dirName)) throw new RenameError(`OBS opens with the profile “${dirName}”. Choose another one in OBS first, then remove this one.`)
   fs.rmSync(dir, { recursive: true, force: true })
   return true
 }
 
-/** Take a scene layout out of the preset (its files too). The preset must keep at least one. OBS itself is not touched. */
+/** Take a scene collection out of the preset (its files too). The preset must keep at least one. OBS itself is not touched. */
 export function removeSceneLayout(dir: string, id: string): string[] {
   const b = readBundleDir(dir, { keepMissing: true })
   const c = b.manifest.collections.find((x) => x.id === id)
-  if (!c) throw new RenameError('That scene layout is not in this preset any more.')
-  if (b.manifest.collections.length <= 1) throw new RenameError('A preset needs at least one scene layout, so the last one cannot be removed.')
+  if (!c) throw new RenameError('That scene collection is not in this preset any more.')
+  if (b.manifest.collections.length <= 1) throw new RenameError('A preset needs at least one scene collection, so the last one cannot be removed.')
   fs.rmSync(nodePath.join(dir, c.file), { force: true })
   fs.rmSync(nodePath.join(dir, variantsPathFor(c.file)), { force: true })
   b.manifest.collections = b.manifest.collections.filter((x) => x.id !== id)
@@ -284,12 +284,12 @@ export function removeSceneLayout(dir: string, id: string): string[] {
   return ['manifest.json', c.file]
 }
 
-/** Take output settings (OBS: a profile) out of the preset, with its folder. At least one must stay. */
+/** Take a profile out of the preset, with its folder. At least one must stay. */
 export function removeOutputSetting(dir: string, id: string): string[] {
   const b = readBundleDir(dir, { keepMissing: true })
   const p = b.manifest.profiles.find((x) => x.id === id)
-  if (!p) throw new RenameError('That output setting is not in this preset any more.')
-  if (b.manifest.profiles.length <= 1) throw new RenameError('A preset needs at least one set of output settings, so the last one cannot be removed.')
+  if (!p) throw new RenameError('That profile is not in this preset any more.')
+  if (b.manifest.profiles.length <= 1) throw new RenameError('A preset needs at least one profile, so the last one cannot be removed.')
   fs.rmSync(nodePath.join(dir, p.dir), { recursive: true, force: true })
   b.manifest.profiles = b.manifest.profiles.filter((x) => x.id !== id)
   // keys and paths that pointed into the removed folder go with it

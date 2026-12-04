@@ -996,12 +996,12 @@ function registerIpc() {
       ...(unsynced ? { unsynced: true, presetSaved: (await presetLastSaved(p, gitRunner(p))) ?? undefined, obsChanged: obsLastChanged(inst.configDir) ?? undefined } : {}),
     }
   })))
-  handle('repos:save', async (_e, p: string, installId: string, commitDirtyFirst: boolean, onConflict?: 'abort' | 'keep-repo' | 'keep-obs', confirmRemoval?: boolean, keepPresetFiles?: string[]) => {
+  handle('repos:save', async (_e, p: string, installId: string, commitDirtyFirst: boolean, onConflict?: 'abort' | 'keep-repo' | 'keep-obs', confirmRemoval?: boolean, keepPresetFiles?: string[], keepPresetParts?: Record<string, string[]>) => {
     const inst = findInstall(installId)
     const seen: { id: string; filename: string; path: string }[] = []
     const r = await captureLive({
       host, install: inst, dir: p, onDirty: commitDirtyFirst ? 'commit-first' : 'refuse', onConflict,
-      appVersion: app.getVersion(), versions: detectVersions(inst, host), onAsset: (a) => seen.push(a), keepKeysDefault: keepKeysDefault(), git: gitRunner(p), assetIdHints: await assetHintsFor(p), confirmRemoval: confirmRemoval === true, keepPresetFiles,
+      appVersion: app.getVersion(), versions: detectVersions(inst, host), onAsset: (a) => seen.push(a), keepKeysDefault: keepKeysDefault(), git: gitRunner(p), assetIdHints: await assetHintsFor(p), confirmRemoval: confirmRemoval === true, keepPresetFiles, keepPresetParts,
     })
     rememberAssets(p, seen)
     if (r.status === 'committed' || r.status === 'unchanged') await rememberApplied(p, inst)
@@ -1420,8 +1420,8 @@ function registerIpc() {
     if (copied.length) onlyHere.push(`${copied.length} file${copied.length === 1 ? '' : 's'} (${humanSize(copied.reduce((n, f) => n + f.size, 0))})`)
     const inStorage = fileRows.filter((f) => f.stored)
     if (inStorage.length) onlyHere.push(`${inStorage.length} file${inStorage.length === 1 ? '' : 's'} in your big-file storage`)
-    for (const l of layouts) if (!l.cloud) onlyHere.push(`scene layout “${l.name}”`)
-    for (const o of outputs) if (!o.cloud) onlyHere.push(`output settings “${o.name}”`)
+    for (const l of layouts) if (!l.cloud) onlyHere.push(`scene collection “${l.name}”`)
+    for (const o of outputs) if (!o.cloud) onlyHere.push(`profile “${o.name}”`)
     if (skip.scripts && scriptNames.length) onlyHere.push('scripts')
     if (skip.remoteControl && rc) onlyHere.push('remote-control settings')
     return {
@@ -1472,7 +1472,7 @@ function registerIpc() {
   })
 
   /**
-   * Remove a scene layout or output settings from a preset. With a linked OBS it is deleted there too (by its exact file / folder name, since two
+   * Remove a scene collection or profile from a preset. With a linked OBS it is deleted there too (by its exact file / folder name, since two
    * can show the same name): a save follows OBS, so a copy left in OBS would be added straight back.
    */
   handle('presets:removePart', async (_e, r: { path: string; kind: 'layout' | 'output'; id: string; installId?: string }) => {
@@ -1498,17 +1498,17 @@ function registerIpc() {
       const name = r.kind === 'layout' ? lay2?.name : out2?.name
       try {
         if (r.kind === 'layout') {
-          if (!lay2) throw new RenameError('That scene layout is not in this preset any more.')
+          if (!lay2) throw new RenameError('That scene collection is not in this preset any more.')
           removeSceneLayout(r.path, lay2.id)
           if (inObs) removeLayoutFromObs(inst!.configDir, lay2.fileName ?? lay2.name)
         } else {
-          if (!out2) throw new RenameError('That output setting is not in this preset any more.')
+          if (!out2) throw new RenameError('That profile is not in this preset any more.')
           removeOutputSetting(r.path, out2.id)
           if (inObs) removeOutputFromObs(inst!.configDir, out2.dirName ?? out2.name)
         }
       }
       catch (e) { await git(['checkout', '--', '.'], r.path); await git(['clean', '-fdq'], r.path); throw e }
-      await commitAll(r.path, `Removed ${r.kind === 'layout' ? 'scene layout' : 'output settings'} “${name ?? r.id}”`, git)
+      await commitAll(r.path, `Removed ${r.kind === 'layout' ? 'scene collection' : 'profile'} “${name ?? r.id}”`, git)
       if (inObs) await markSynced(r.path, inst!, git)
       if (st.remote) await pushRepo(r.path, git)
       return { ok: true, alsoInObs: inObs }
@@ -1537,7 +1537,7 @@ function registerIpc() {
       const fresh = readBundleDir(r.path).manifest // the save above may have changed the ids
       const layoutNow = fresh.collections.find((c) => c.name === layout?.name) ?? layout
       const outputNow = fresh.profiles.find((x) => x.name === output?.name) ?? output
-      const label = r.kind === 'preset' ? 'preset' : r.kind === 'layout' ? 'scene layout' : r.kind === 'output' ? 'output settings' : 'scene'
+      const label = r.kind === 'preset' ? 'preset' : r.kind === 'layout' ? 'scene collection' : r.kind === 'output' ? 'profile' : 'scene'
       try {
         if (r.kind === 'preset') renamePreset(r.path, r.to)
         else if (r.kind === 'layout') renameSceneLayout(r.path, layoutNow!.id, r.to)

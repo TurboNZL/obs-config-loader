@@ -108,9 +108,9 @@ export interface SaveExtras { keysRemembered?: number; copied?: number; upload?:
 export type SaveResult =
   | ({ status: 'unchanged' } & SaveExtras)
   | ({ status: 'committed'; files: string[]; commit: string; merged: boolean } & SaveExtras)
-  | { status: 'conflict'; conflicts: string[] }
+  | { status: 'conflict'; conflicts: string[]; clashes?: { where: string }[] }
   | { status: 'dirty'; files: string[] }
-  /** OBS was never compared with this preset: saving from it would remove these (scene layouts / output settings) from the preset. */
+  /** OBS was never compared with this preset: saving from it would remove these (scene collections / profiles) from the preset. */
   | { status: 'would-remove'; removes: string[] }
   | { status: 'error'; message: string }
 
@@ -174,6 +174,7 @@ export interface StorageState { target: StorageTargetInfo | null; hasKeys: boole
 
 export interface Locations { assets: Record<string, string>; variables: Record<string, string> }
 
+export type { ChangeItem } from '@obs-config-loader/core'
 export type { ChangeDetail, OnlineComparison, ImportReport, ConflictMode, PluginFinding, RepoStatus, LogEntry, PullResult, PushResult, AssetNeed, GithubRepo, GitInstallHelp }
 
 export interface Api {
@@ -282,7 +283,7 @@ export interface Api {
     /** What OBS has changed since the last save (dry run). */
     /** `changed`: what OBS has that the preset does not. `pending`: what the preset has that this OBS does not (null: not known yet). */
     live(path: string, installId: string, withDiff?: boolean): Promise<{ changed: string[]; details?: ChangeDetail[]; pending?: string[] | null; loaderRefresh?: { files: string[]; from: string; to: string; obsChanged: string }; unsynced?: boolean; presetSaved?: { date: string; by: string; subject: string }; obsChanged?: string } | { error: string }>
-    save(path: string, installId: string, commitDirtyFirst: boolean, onConflict?: SaveConflictChoice, confirmRemoval?: boolean, keepPresetFiles?: string[]): Promise<SaveResult>
+    save(path: string, installId: string, commitDirtyFirst: boolean, onConflict?: SaveConflictChoice, confirmRemoval?: boolean, keepPresetFiles?: string[], keepPresetParts?: Record<string, string[]>): Promise<SaveResult>
     pull(path: string, onConflict?: PullConflictChoice): Promise<PullResult>
     /** `force`: replace the online copy with this one (refused if someone pushed since we last looked). */
     push(path: string, force?: boolean): Promise<PushResult>
@@ -337,7 +338,7 @@ export interface Api {
     setOverrides(path: string, overrides: Record<string, Record<string, string | null>>): Promise<Done<object>>
     move(path: string, parentFolder: string): Promise<Done<{ repo: RepoInfo }>>
     rename(r: RenameRequest): Promise<Done<{ alsoInObs: boolean }>>
-    /** Take a scene layout or output settings out of a preset. With `installId`, also out of that OBS (by exact file/folder name; OBS must be closed). */
+    /** Take a scene collection or profile out of a preset. With `installId`, also out of that OBS (by exact file/folder name; OBS must be closed). */
     removePart(r: { path: string; kind: 'layout' | 'output'; id: string; installId?: string }): Promise<Done<{ alsoInObs: boolean }>>
     /** Rename the GitHub repository (the app always keeps the `OBS-Config-` start). */
     renameOnline(path: string, name: string): Promise<Done<{ name: string }>>
