@@ -22,7 +22,7 @@ export function friendlyFile(file: string): string {
   return file
 }
 
-function Patch({ text }: { text: string }) {
+export function Patch({ text }: { text: string }) {
   return (
     <div className="diff rounded-theme border border-line mt-1">
       {text.split('\n').map((l, i) => <div key={i} className={l.startsWith('@@') ? 'hunk' : l.startsWith('+') ? 'add' : l.startsWith('-') ? 'del' : ''}>{l || ' '}</div>)}

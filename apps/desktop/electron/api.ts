@@ -282,7 +282,7 @@ export interface Api {
     /** What OBS has changed since the last save (dry run). */
     /** `changed`: what OBS has that the preset does not. `pending`: what the preset has that this OBS does not (null: not known yet). */
     live(path: string, installId: string, withDiff?: boolean): Promise<{ changed: string[]; details?: ChangeDetail[]; pending?: string[] | null; loaderRefresh?: { files: string[]; from: string; to: string; obsChanged: string }; unsynced?: boolean; presetSaved?: { date: string; by: string; subject: string }; obsChanged?: string } | { error: string }>
-    save(path: string, installId: string, commitDirtyFirst: boolean, onConflict?: SaveConflictChoice, confirmRemoval?: boolean): Promise<SaveResult>
+    save(path: string, installId: string, commitDirtyFirst: boolean, onConflict?: SaveConflictChoice, confirmRemoval?: boolean, keepPresetFiles?: string[]): Promise<SaveResult>
     pull(path: string, onConflict?: PullConflictChoice): Promise<PullResult>
     /** `force`: replace the online copy with this one (refused if someone pushed since we last looked). */
     push(path: string, force?: boolean): Promise<PushResult>
@@ -337,8 +337,8 @@ export interface Api {
     setOverrides(path: string, overrides: Record<string, Record<string, string | null>>): Promise<Done<object>>
     move(path: string, parentFolder: string): Promise<Done<{ repo: RepoInfo }>>
     rename(r: RenameRequest): Promise<Done<{ alsoInObs: boolean }>>
-    /** Take a scene layout or output settings out of a preset (OBS itself is not touched). */
-    removePart(r: { path: string; kind: 'layout' | 'output'; id: string }): Promise<Done<object>>
+    /** Take a scene layout or output settings out of a preset. With `installId`, also out of that OBS (by exact file/folder name; OBS must be closed). */
+    removePart(r: { path: string; kind: 'layout' | 'output'; id: string; installId?: string }): Promise<Done<{ alsoInObs: boolean }>>
     /** Rename the GitHub repository (the app always keeps the `OBS-Config-` start). */
     renameOnline(path: string, name: string): Promise<Done<{ name: string }>>
     setOnline(path: string, on: boolean, name: string, priv: boolean, org?: string, replace?: boolean): Promise<Done<{ url?: string; needsAccount?: boolean }>>

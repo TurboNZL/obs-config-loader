@@ -318,6 +318,11 @@ export interface CaptureOptions {
   onConflict?: 'abort' | 'keep-repo' | 'keep-obs'
   /** With `dryRun`: also say what changed line by line. */
   withDiff?: boolean
+  /**
+   * Files (paths inside the preset) where the preset's own version is kept instead of OBS's: the person went through the changes one by one
+   * and said "keep mine" for these. Layout/output files that OBS added are left out, ones OBS deleted stay, and the manifest is made to agree.
+   */
+  keepPresetFiles?: string[]
   /** The person has seen what saving from a never-compared OBS would remove from the preset, and said yes. */
   confirmRemoval?: boolean
   /** Also keep this computer's own part of the preset up to date (stream keys, copies of big files, parts not uploaded). Default yes. */
@@ -637,6 +642,7 @@ export async function captureLive(o0: CaptureOptions): Promise<CaptureResult> {
       }
       const { secrets } = writeLiveInto(o, wt, excludeNow, uploadMedia)
       await git(['add', '-A'], wt)
+      if (o.keepPresetFiles?.length) await keepBack(wt, base, o.keepPresetFiles.filter((f) => f !== 'manifest.json'), git)
       const files = (await git(['diff', '--cached', '--name-only'], wt)).stdout.split('\n').filter(Boolean).sort()
       const local = localChanges(wt, secrets)
       // stopping the upload of a part is a commit of its own in the scratch checkout; it has to reach the preset too
@@ -694,6 +700,37 @@ export async function captureLive(o0: CaptureOptions): Promise<CaptureResult> {
   } catch (e) {
     return { status: 'error', message: (e as Error).message }
   }
+}
+
+/**
+ * In a scratch checkout holding OBS's version (staged), put the preset's version back for some files, and make the manifest list exactly the
+ * scene layouts and output settings whose files are there.
+ */
+async function keepBack(wt: string, base: string, keep: string[], git: GitRunner): Promise<void> {
+  for (const f of keep) {
+    if (!f || f.startsWith('..') || nodePath.isAbsolute(f)) continue
+    const inBase = (await git(['cat-file', '-e', `${base}:${f}`], wt)).code === 0
+    if (inBase) { await git(['checkout', base, '--', f], wt) } else { await git(['rm', '-rfq', '--ignore-unmatch', '--', f], wt); fs.rmSync(nodePath.join(wt, f), { force: true }) }
+  }
+  const mp = nodePath.join(wt, 'manifest.json')
+  let live: Manifest, old: Manifest
+  try {
+    live = JSON.parse(fs.readFileSync(mp, 'utf8')) as Manifest
+    old = JSON.parse((await git(['show', `${base}:manifest.json`], wt)).stdout) as Manifest
+  } catch { return }
+  const has = (rel: string) => fs.existsSync(nodePath.join(wt, rel))
+  const pick = <T extends { id: string }>(a: T[], b: T[], ok: (x: T) => boolean): T[] => {
+    const out: T[] = []
+    for (const x of [...a, ...b]) if (ok(x) && !out.some((y) => y.id === x.id)) out.push(x)
+    // keep the order the preset had, then OBS's new ones
+    return out.sort((x, y) => (b.findIndex((z) => z.id === x.id) + 1 || 1e6) - (b.findIndex((z) => z.id === y.id) + 1 || 1e6))
+  }
+  live.collections = pick(live.collections, old.collections, (c) => has(c.file))
+  live.profiles = pick(live.profiles, old.profiles, (p) => has(`${p.dir}/basic.ini`))
+  if (!live.collections.some((c) => c.id === live.activeCollection)) live.activeCollection = old.activeCollection
+  if (!live.profiles.some((c) => c.id === live.activeProfile)) live.activeProfile = old.activeProfile
+  fs.writeFileSync(mp, serializeManifest(live))
+  await git(['add', '-A'], wt)
 }
 
 // ── placeholders for big files ───────────────────────────────────────────────

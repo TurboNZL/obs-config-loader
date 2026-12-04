@@ -8,7 +8,7 @@ import {
   pullRepo, pushRepo, readBundle, readBundleDir, realHost, redact, repoLog, repoNameFromUrl, repoStatus, setRemote, validateRemoteUrl,
   writeBundleDir, writeBundleZip, GithubError, defaultGit, type Bundle, type GitRunner, type ObsInstall,
   assetBundlePath, attachSecrets, commitAll, fetchRepo, githubRenameRepo, githubRepoName, parseGithubUrl, pendingForObs, locateExtracted, onlineComparison, publicRemoteUrl, useOnlineVersion, serializeManifest, SOURCE_PLATFORMS, WEBSOCKET_FILE, standInOptions, sourceName, availableOn, detectVersions, listNames, obsHasLayout, obsHasOutput, renameLayoutInObs, renameOutputInObs,
-  LAUNCH_FLAGS, launchArgs, COMPILE_TOGGLES, compileSteps, parseCustomFlags, findBuildProblems, freshFolder, findTailscale, tailscaleState, defaultRun, installCommand, serveCommands, installPortableObs, updatePlan, latestObsVersion, compareVersions, updatePortableObs, downloadFile, OBS_RELEASE_API, parseScriptLine, scriptReply, safeScriptUrl, renamePreset, renameSceneLayout, renameOutputSetting, removeSceneLayout, removeOutputSetting, systemsSavedOn, renameSceneOrSource, renameSourceInObs, RenameError,
+  LAUNCH_FLAGS, launchArgs, COMPILE_TOGGLES, compileSteps, parseCustomFlags, findBuildProblems, freshFolder, findTailscale, tailscaleState, defaultRun, installCommand, serveCommands, installPortableObs, updatePlan, latestObsVersion, compareVersions, updatePortableObs, downloadFile, OBS_RELEASE_API, parseScriptLine, scriptReply, safeScriptUrl, renamePreset, renameSceneLayout, renameOutputSetting, removeSceneLayout, removeOutputSetting, removeLayoutFromObs, removeOutputFromObs, systemsSavedOn, renameSceneOrSource, renameSourceInObs, RenameError,
   findRenamedAssets, missingFilesInObs, presetLastSaved, obsLastChanged, planSetup, setupSteps, findPython, runPlannedStep, resolveString, type PlannedStep, replacePathInObs, applyCloudSettings, applyExtras, buildPresetFile, extrasContent, keepBundleLocals, localMediaLocations, presetFiles, readExtras, stripSecrets, writeExtras, slug, MAX_UPLOAD_FILE,
   readLocalKeys, readLocalSettings, writeLocalKeys, writeLocalSettings, cloudSkippedPaths, writeExclude, LOCAL_DIR, EXTRAS_EXT, type LocalSettings,
   listPlatformSources, DEFAULT_PLATFORM_MAP, withIdentity, listAuthors, rewriteAuthor, discardNameChangeBackup, putFile, getFile, testStorage, objectKey, validateTarget, regionFromEndpoint, sha256OfFile, localMediaPath,
@@ -996,12 +996,12 @@ function registerIpc() {
       ...(unsynced ? { unsynced: true, presetSaved: (await presetLastSaved(p, gitRunner(p))) ?? undefined, obsChanged: obsLastChanged(inst.configDir) ?? undefined } : {}),
     }
   })))
-  handle('repos:save', async (_e, p: string, installId: string, commitDirtyFirst: boolean, onConflict?: 'abort' | 'keep-repo' | 'keep-obs', confirmRemoval?: boolean) => {
+  handle('repos:save', async (_e, p: string, installId: string, commitDirtyFirst: boolean, onConflict?: 'abort' | 'keep-repo' | 'keep-obs', confirmRemoval?: boolean, keepPresetFiles?: string[]) => {
     const inst = findInstall(installId)
     const seen: { id: string; filename: string; path: string }[] = []
     const r = await captureLive({
       host, install: inst, dir: p, onDirty: commitDirtyFirst ? 'commit-first' : 'refuse', onConflict,
-      appVersion: app.getVersion(), versions: detectVersions(inst, host), onAsset: (a) => seen.push(a), keepKeysDefault: keepKeysDefault(), git: gitRunner(p), assetIdHints: await assetHintsFor(p), confirmRemoval: confirmRemoval === true,
+      appVersion: app.getVersion(), versions: detectVersions(inst, host), onAsset: (a) => seen.push(a), keepKeysDefault: keepKeysDefault(), git: gitRunner(p), assetIdHints: await assetHintsFor(p), confirmRemoval: confirmRemoval === true, keepPresetFiles,
     })
     rememberAssets(p, seen)
     if (r.status === 'committed' || r.status === 'unchanged') await rememberApplied(p, inst)
@@ -1471,19 +1471,47 @@ function registerIpc() {
     } catch (e) { return { ok: false, error: errText(e) } }
   })
 
-  /** Remove a scene layout or output settings from a preset (the preset only; OBS is left alone). */
-  handle('presets:removePart', async (_e, r: { path: string; kind: 'layout' | 'output'; id: string }) => {
+  /**
+   * Remove a scene layout or output settings from a preset. With a linked OBS it is deleted there too (by its exact file / folder name, since two
+   * can show the same name): a save follows OBS, so a copy left in OBS would be added straight back.
+   */
+  handle('presets:removePart', async (_e, r: { path: string; kind: 'layout' | 'output'; id: string; installId?: string }) => {
     const git = gitRunner(r.path)
     try {
       const st = await repoStatus(r.path, git)
       if (st.dirtyFiles.length) return { ok: false, error: 'This preset has changes that are not saved yet. Save them first, then remove.' }
-      const m = readBundleDir(r.path, { keepMissing: true }).manifest
-      const name = r.kind === 'layout' ? m.collections.find((c) => c.id === r.id)?.name : m.profiles.find((c) => c.id === r.id)?.name
-      try { if (r.kind === 'layout') removeSceneLayout(r.path, r.id); else removeOutputSetting(r.path, r.id) }
+      const inst = r.installId ? allInstalls().find((i) => i.id === r.installId && i.configExists) : undefined
+      const m0 = readBundleDir(r.path, { keepMissing: true }).manifest
+      const lay = m0.collections.find((c) => c.id === r.id), outp = m0.profiles.find((c) => c.id === r.id)
+      const inObs = !!inst && (r.kind === 'layout' ? !!lay && obsHasLayout(inst.configDir, lay.fileName ?? lay.name) : !!outp && obsHasOutput(inst.configDir, outp.dirName ?? outp.name))
+      if (inObs && (await obsRunningFor(inst!))) return { ok: false, error: 'OBS is open. Close it first, so this can be deleted in OBS as well (otherwise it would come back the next time OBS is saved).' }
+      if (inObs) {
+        // keep what was done in OBS since the last save
+        const cap = await captureLive({ host, install: inst!, dir: r.path, appVersion: app.getVersion(), versions: detectVersions(inst!, host), git })
+        if (cap.status === 'conflict') return { ok: false, error: 'OBS and this preset changed the same part. Press Sync first and settle that, then remove.' }
+        if (cap.status === 'error') return { ok: false, error: cap.message }
+        if (cap.status === 'dirty' || cap.status === 'would-remove') return { ok: false, error: 'OBS and this preset have not been compared yet. Press Sync first, then remove.' }
+      }
+      const m = readBundleDir(r.path, { keepMissing: true }).manifest // the save above may have changed the ids
+      const lay2 = m.collections.find((c) => c.id === r.id) ?? m.collections.find((c) => c.file === lay?.file)
+      const out2 = m.profiles.find((c) => c.id === r.id) ?? m.profiles.find((c) => c.dir === outp?.dir)
+      const name = r.kind === 'layout' ? lay2?.name : out2?.name
+      try {
+        if (r.kind === 'layout') {
+          if (!lay2) throw new RenameError('That scene layout is not in this preset any more.')
+          removeSceneLayout(r.path, lay2.id)
+          if (inObs) removeLayoutFromObs(inst!.configDir, lay2.fileName ?? lay2.name)
+        } else {
+          if (!out2) throw new RenameError('That output setting is not in this preset any more.')
+          removeOutputSetting(r.path, out2.id)
+          if (inObs) removeOutputFromObs(inst!.configDir, out2.dirName ?? out2.name)
+        }
+      }
       catch (e) { await git(['checkout', '--', '.'], r.path); await git(['clean', '-fdq'], r.path); throw e }
       await commitAll(r.path, `Removed ${r.kind === 'layout' ? 'scene layout' : 'output settings'} “${name ?? r.id}”`, git)
+      if (inObs) await markSynced(r.path, inst!, git)
       if (st.remote) await pushRepo(r.path, git)
-      return { ok: true }
+      return { ok: true, alsoInObs: inObs }
     } catch (e) { return { ok: false, error: e instanceof RenameError ? e.message : (e as Error).message } }
   })
   handle('presets:rename', async (_e, r: { path: string; installId?: string; kind: 'preset' | 'layout' | 'output' | 'scene'; id?: string; layoutId?: string; from?: string; to: string }) => {
