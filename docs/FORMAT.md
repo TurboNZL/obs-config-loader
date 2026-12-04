@@ -344,7 +344,7 @@ my-setup/
   Cloudflare R2, …). Files listed in `cloud.stored` are not in git and not in `local/` of another computer: each is kept at
   `<prefix><sha256>/<file name>` in the bucket and fetched by the hash the manifest records for that asset, then checked against it.
   Access keys are never in the preset; each computer keeps its own, encrypted by the system.
-- **Parts kept off the upload.** Choices in `local/settings.json` (`cloud.skip`: scene layout ids, output setting ids, scripts,
+- **Parts kept off the upload.** Choices in `local/settings.json` (`cloud.skip`: scene collection ids, output setting ids, scripts,
   remote control; `cloud.media`: asset ids that **are** uploaded) are applied through the repository's `info/exclude` (this computer only),
   so such parts stay on disk and are saved from OBS as usual but are never committed. The manifest still lists them; a copy made from
   the upload lacks their files, and readers leave an entry out of the lists when its files are not there. Files that are uploaded are

@@ -217,8 +217,8 @@ export function ImportPage({ installs, preselect, openPath, refresh, onBack }: {
             <div className="text-sm space-y-1">
               <div><strong>{m.name}</strong>{m.description && <span className="text-muted"> — {m.description}</span>}</div>
               <div className="flex gap-2 flex-wrap">
-                <Chip>{plural(m.collections.length, 'scene layout')}</Chip>
-                <Chip>{plural(m.profiles.length, 'output setting')}</Chip>
+                <Chip>{plural(m.collections.length, 'scene collection')}</Chip>
+                <Chip>{plural(m.profiles.length, 'profile')}</Chip>
                 <Chip>{plural(m.assets.length, 'media file')}</Chip>
                 {m.source?.platform && <Chip>made on {m.source.platform === 'win32' ? 'Windows' : m.source.platform === 'darwin' ? 'a Mac' : 'Linux'}</Chip>}
               </div>
@@ -258,7 +258,7 @@ export function ImportPage({ installs, preselect, openPath, refresh, onBack }: {
               <select className="input w-full px-2 py-1.5" value={installId} onChange={(e) => setInstallId(e.target.value)} aria-label="Which OBS">
                 {usable.map((i) => <option key={i.id} value={i.id}>{i.label} ({KIND_LABEL[i.kind] ?? i.kind})</option>)}
               </select>
-            ) : install ? <p className="text-sm"><strong>{install.label}</strong> <span className="text-muted">({KIND_LABEL[install.kind] ?? install.kind})</span></p> : <Message tone="warn">No OBS found. Add one under “OBS on this computer”.</Message>}
+            ) : install ? <p className="text-sm"><strong>{install.label}</strong> <span className="text-muted">({KIND_LABEL[install.kind] ?? install.kind})</span></p> : <Message tone="warn">No OBS found. Add one under “Installations”.</Message>}
             {window.obsLoader.platform === 'win32' && (
               <div className="flex items-center gap-2 flex-wrap">
                 <button className="btn px-3 py-1.5" disabled={busy || fetching} onClick={async () => {
@@ -283,7 +283,7 @@ export function ImportPage({ installs, preselect, openPath, refresh, onBack }: {
             )}
             {m.profiles.length > 0 && (
               <div>
-                <h3 className="text-sm font-semibold">Output settings <span className="font-normal text-muted">(streaming, recording, video quality)</span></h3>
+                <h3 className="text-sm font-semibold">Profile <span className="font-normal text-muted">(streaming, recording, video quality)</span></h3>
                 {m.profiles.map((c) => <Choice key={c.id} checked={outputs.includes(c.id)} onChange={(on) => setOutputs(toggle(outputs, c.id, on))} title={c.name} />)}
               </div>
             )}
@@ -367,7 +367,7 @@ export function ImportPage({ installs, preselect, openPath, refresh, onBack }: {
               {report.containsSecrets && <Message tone="bad">The stream keys in this file will be put into OBS. Delete the file afterwards.</Message>}
 
               <ul className="space-y-1.5 text-sm">
-                <li>✔ Put {plural(scenes.length, 'scene layout')} and {plural(outputs.length, 'output setting')} into <strong>{install.label}</strong>.</li>
+                <li>✔ Put {plural(scenes.length, 'scene collection')} and {plural(outputs.length, 'profile')} into <strong>{install.label}</strong>.</li>
                 {(replaced.scenes.length > 0 || replaced.outputs.length > 0) && conflict === 'replace' && (
                   <li>↻ These already exist and will be replaced (a backup copy is kept first): <strong>{[...replaced.scenes, ...replaced.outputs].join(', ')}</strong>.</li>
                 )}

@@ -16,6 +16,7 @@ import {
   cloudSkippedPaths, copyLocalOnly, isSkipped, localOnlyDiffs, mediaToCopy, pruneLocalMedia, readLocalKeys, readLocalSettings, storeLocalMedia, writeExclude, writeLocalKeys, writeLocalSettings, writeSharedSettings, SHARED_SETTINGS,
   localMediaLocations, localMediaPath, safeSegment, type LocalSettings, type SeenAsset,
 } from './local.js'
+import { mergeJson, sameJson, type MergeClash } from './jsonmerge.js'
 import { extractVariants, parseVariants, serializeVariants, variantsPathFor } from './variants.js'
 
 // ── git runner ───────────────────────────────────────────────────────────────
@@ -166,10 +167,37 @@ export async function commitAll(dir: string, message: string, git: GitRunner = d
 export type PullResult =
   | { status: 'up-to-date' }
   | { status: 'updated'; files: string[] }
-  | { status: 'conflict'; conflicts: string[] }
+  | { status: 'conflict'; conflicts: string[]; clashes?: MergeClash[] }
   | { status: 'dirty'; files: string[] }
   | { status: 'no-remote' }
   | { status: 'error'; message: string }
+
+/**
+ * A merge stopped on files that both sides changed. JSON files (scene collections, profile files) are merged again by what is inside them:
+ * different scenes/sources/settings on the two sides combine, and only the same setting changed two ways is left. When nothing is left the merge
+ * is finished here; otherwise it is NOT touched (the caller aborts) and the remaining clashes are returned in words.
+ */
+async function settleJsonConflicts(dir: string, git: GitRunner, id: string[], soft: 'ours' | 'theirs', resolutions?: Record<string, 'ours' | 'theirs'>): Promise<{ done: true } | { done: false; files: string[]; clashes: MergeClash[] }> {
+  const unmerged = (await git(['diff', '--name-only', '--diff-filter=U'], dir)).stdout.split('\n').filter(Boolean)
+  const clashes: MergeClash[] = []
+  const left: string[] = []
+  const settled: { file: string; text: string }[] = []
+  for (const f of unmerged) {
+    const show = async (n: number) => { const r = await git(['show', `:${n}:${f}`], dir); return r.code === 0 ? r.stdout : undefined }
+    const [b, a, t] = [await show(1), await show(2), await show(3)]
+    if (!f.endsWith('.json') || a === undefined || t === undefined) { left.push(f); continue }
+    let pa: unknown, pt: unknown, pb: unknown
+    try { pa = JSON.parse(a); pt = JSON.parse(t); pb = b === undefined ? {} : JSON.parse(b) } catch { left.push(f); continue }
+    const m = mergeJson(pb, pa, pt, { soft, decide: (c) => resolutions?.[`${f}::${c.path.join('/')}`] })
+    if (m.clashes.length) { left.push(f); clashes.push(...m.clashes.map((c) => ({ ...c, file: f, id: `${f}::${c.path.join('/')}`, where: `${f}: ${c.where}` }))); continue }
+    settled.push({ file: f, text: JSON.stringify(m.value, null, 4) + '\n' })
+  }
+  if (left.length) return { done: false, files: left, clashes }
+  for (const s of settled) { fs.writeFileSync(nodePath.join(dir, s.file), s.text); await git(['add', '--', s.file], dir) }
+  const c = await git([...id, 'commit', '--no-edit'], dir)
+  if (c.code !== 0) return { done: false, files: unmerged, clashes }
+  return { done: true }
+}
 
 /** Merge what the remote has. A conflict is aborted cleanly (nothing half-merged is left) and reported. */
 export type PullConflictChoice = 'abort' | 'keep-mine' | 'keep-theirs'
@@ -189,10 +217,16 @@ export async function pullRepo(dir: string, git: GitRunner = defaultGit, onConfl
   if (r.code !== 0) {
     const unmerged = (await git(['diff', '--name-only', '--diff-filter=U'], dir)).stdout.split('\n').filter(Boolean)
     if (unmerged.length) {
-      await git(['merge', '--abort'], dir)
-      return { status: 'conflict', conflicts: unmerged }
+      const settled = await settleJsonConflicts(dir, git, id, 'ours')
+      if (!settled.done) {
+        await git(['merge', '--abort'], dir)
+        return { status: 'conflict', conflicts: settled.files, clashes: settled.clashes }
+      }
+      r = { ...r, code: 0 }
     }
+    if (r.code !== 0) {
     return { status: 'error', message: (r.stderr.trim() || r.stdout.trim() || 'git pull failed').split('\n').slice(-3).join('\n') }
+    }
   }
   const after = (await git(['rev-parse', 'HEAD'], dir)).stdout.trim()
   if (before === after) return { status: 'up-to-date' }
@@ -323,6 +357,10 @@ export interface CaptureOptions {
    * and said "keep mine" for these. Layout/output files that OBS added are left out, ones OBS deleted stay, and the manifest is made to agree.
    */
   keepPresetFiles?: string[]
+  /** Finer than `keepPresetFiles`: inside a scene collection, keep the preset's version of just these scenes / sources (by `ChangeItem.key`). */
+  keepPresetParts?: Record<string, string[]>
+  /** Answers to clashes found before (`MergeClash.id` -> whose version): `ours` = the preset's, `theirs` = OBS's. */
+  resolutions?: Record<string, 'ours' | 'theirs'>
   /** The person has seen what saving from a never-compared OBS would remove from the preset, and said yes. */
   confirmRemoval?: boolean
   /** Also keep this computer's own part of the preset up to date (stream keys, copies of big files, parts not uploaded). Default yes. */
@@ -333,15 +371,17 @@ export interface CaptureOptions {
 }
 
 /** One file that would change, for showing a preview. */
-export interface ChangeDetail { file: string; status: 'added' | 'modified' | 'deleted'; added: number; removed: number; patch?: string; /** Only kept on this computer (not part of what is uploaded). */ local?: boolean }
+/** One scene or source inside a scene collection that is different, or a setting inside a profile file. */
+export interface ChangeItem { key: string; label: string; status: 'added' | 'removed' | 'changed' }
+export interface ChangeDetail { file: string; status: 'added' | 'modified' | 'deleted'; added: number; removed: number; /** What is different, in OBS's own words (scenes and sources; settings), so nobody has to read lines. */ items?: ChangeItem[]; patch?: string; /** Only kept on this computer (not part of what is uploaded). */ local?: boolean }
 
 export type CaptureResult =
   | { status: 'unchanged' }
   | { status: 'changes'; /** Content id of what a save from OBS would produce right now: lets a caller recognise "the same leftover differences as after the last apply". */ tree?: string; files: string[]; details?: ChangeDetail[]; localChanges?: string[]; /** This OBS was never matched to the preset here: the differences cannot be called OBS's changes. */ unsynced?: boolean } // dry run only
-  /** Saving from an OBS that was never matched to this preset would remove these from the preset (scene layouts / output settings): ask first. */
+  /** Saving from an OBS that was never matched to this preset would remove these from the preset (scene collections / profiles): ask first. */
   | { status: 'would-remove'; removes: string[] }
   | { status: 'committed'; files: string[]; commit: string; merged: boolean; keys?: number; copied?: number }
-  | { status: 'conflict'; conflicts: string[] }
+  | { status: 'conflict'; conflicts: string[]; clashes?: MergeClash[] }
   | { status: 'dirty'; files: string[] }
   | { status: 'error'; message: string }
 
@@ -405,7 +445,7 @@ export async function pendingForObs(dir: string, install: ObsInstall, git: GitRu
   const skipped = cloudSkippedPaths(readLocalSettings(dir).cloud?.skip)
   const out: string[] = []
   for (const f of r.stdout.split('\n').filter(Boolean)) {
-    if (f === SHARED_SETTINGS || isSkipped(f, skipped)) continue
+    if (f === SHARED_SETTINGS || f === PRESET_ICON || isSkipped(f, skipped)) continue
     if (f === 'assets.lock.json') continue // a list of files; changes OBS itself does not get from applying
     // one file holds every system's version of a source or an encoder: another system's change does nothing to this OBS
     if (/(^|\/)([^/]+\.)?platforms\.json$/.test(f)) {
@@ -424,6 +464,21 @@ export async function pendingForObs(dir: string, install: ObsInstall, git: GitRu
     out.push(f)
   }
   return out
+}
+
+/** The preset's picture, kept in the preset itself (so it travels to GitHub), always the same small size. */
+export const PRESET_ICON = 'preset-icon.png'
+
+/** Commit one file that belongs to the preset and not to any OBS (its icon): what OBS last matched moves along, so OBS still counts as matching. */
+export async function commitPresetFile(dir: string, file: string, message: string, git: GitRunner = defaultGit): Promise<boolean> {
+  const from = await revParse(dir, 'HEAD', git)
+  await git(['add', '-f', '--', file], dir)
+  if ((await git(['diff', '--cached', '--quiet'], dir)).code === 0) return false
+  const id = await identity(dir, git)
+  const r = await git([...id, 'commit', '-m', message], dir)
+  if (r.code !== 0) throw new Error(`git commit failed: ${r.stderr.trim() || r.stdout.trim()}`)
+  await moveSyncRefs(dir, from, git)
+  return true
 }
 
 /** A commit that only changed how the preset is stored: what OBS last matched moves along with it, so OBS still counts as matching. */
@@ -463,7 +518,7 @@ function writeLiveInto(o: CaptureOptions, target: string, excludeNow?: Manifest[
   // Never turn a working repo into an empty one because of a name mismatch or an odd OBS state.
   if (prev && (prev.manifest.collections.length && !bundle.manifest.collections.length
     || prev.manifest.profiles.length && !bundle.manifest.profiles.length)) {
-    throw new Error('OBS shows no scene layouts or no output settings to save, so nothing was changed. Open OBS once and try again.')
+    throw new Error('OBS shows no scene collections or no profile to save, so nothing was changed. Open OBS once and try again.')
   }
   if (prev) {
     mergeProfileVariants(bundle, prev, o.host.platform)
@@ -533,6 +588,52 @@ function writeLiveInto(o: CaptureOptions, target: string, excludeNow?: Manifest[
 }
 
 /** What changed, file by file, in the staged changes of a checkout. */
+/** The scenes and sources that differ between two versions of a scene collection, by name. */
+export function sceneChanges(before: any, after: any): ChangeItem[] {
+  const key = (x: any) => String(x.uuid ?? x.name)
+  const map = (j: any) => new Map<string, any>(((j?.sources ?? []) as any[]).map((x) => [key(x), x]))
+  const B = map(before), A = map(after)
+  const out: ChangeItem[] = []
+  const label = (x: any) => `${x.id === 'scene' ? 'Scene' : 'Source'} “${x.name}”`
+  for (const [k, a] of A) {
+    const b = B.get(k)
+    if (!b) out.push({ key: k, label: label(a), status: 'added' })
+    else if (!sameJson(a, b)) out.push({ key: k, label: label(a), status: 'changed' })
+  }
+  for (const [k, b] of B) if (!A.has(k)) out.push({ key: k, label: label(b), status: 'removed' })
+  // scenes first
+  return out.sort((x, y) => Number(y.label.startsWith('Scene')) - Number(x.label.startsWith('Scene')) || x.label.localeCompare(y.label))
+}
+
+/** Put the preset's version of some scenes/sources back into OBS's version of a scene collection (staged in the scratch checkout). */
+async function keepBackParts(wt: string, base: string, parts: Record<string, string[]>, git: GitRunner): Promise<void> {
+  for (const [file, keys] of Object.entries(parts)) {
+    if (!/^collections\/[^/]+\.json$/.test(file) || !keys.length) continue
+    try {
+      const live = JSON.parse(fs.readFileSync(nodePath.join(wt, file), 'utf8'))
+      const shown = await git(['show', `${base}:${file}`], wt)
+      const old = shown.code === 0 ? JSON.parse(shown.stdout) : { sources: [] }
+      const key = (x: any) => String(x.uuid ?? x.name)
+      const oldBy = new Map<string, any>(((old.sources ?? []) as any[]).map((x) => [key(x), x]))
+      live.sources = live.sources ?? []
+      for (const k of keys) {
+        const i = (live.sources as any[]).findIndex((x) => key(x) === k)
+        const b = oldBy.get(k)
+        if (b) { if (i >= 0) live.sources[i] = b; else live.sources.push(b) } else if (i >= 0) live.sources.splice(i, 1)
+      }
+      // the list of scenes follows the scenes that are there
+      if (Array.isArray(live.scene_order)) {
+        const scenes = new Set((live.sources as any[]).filter((x) => x.id === 'scene').map((x) => x.name))
+        const order = (live.scene_order as any[]).filter((x) => scenes.has(x.name))
+        for (const x of (old.scene_order ?? []) as any[]) if (scenes.has(x.name) && !order.some((y) => y.name === x.name)) order.push(x)
+        live.scene_order = order
+      }
+      fs.writeFileSync(nodePath.join(wt, file), JSON.stringify(live, null, 4) + '\n')
+      await git(['add', '--', file], wt)
+    } catch { /* leave OBS's version */ }
+  }
+}
+
 async function describeStaged(wt: string, git: GitRunner): Promise<ChangeDetail[]> {
   const status = (await git(['diff', '--cached', '--name-status', '--no-renames'], wt)).stdout.split('\n').filter(Boolean)
   const num = new Map<string, [number, number]>()
@@ -550,6 +651,12 @@ async function describeStaged(wt: string, git: GitRunner): Promise<ChangeDetail[
       const lines = (await git(['diff', '--cached', '--no-color', '-U2', '--no-renames', '--', file], wt)).stdout.split('\n')
       const body = lines.slice(lines.findIndex((x) => x.startsWith('@@')))
       d.patch = (body.length > 160 ? [...body.slice(0, 160), `… ${body.length - 160} more lines`] : body).join('\n')
+    }
+    if (/^collections\/[^/]+\.json$/.test(file) && st !== 'D') {
+      try {
+        const before = st === 'A' ? { sources: [] } : JSON.parse((await git(['show', `HEAD:${file}`], wt)).stdout)
+        d.items = sceneChanges(before, JSON.parse(fs.readFileSync(nodePath.join(wt, file), 'utf8')))
+      } catch { /* shown as a whole file */ }
     }
     out.push(d)
   }
@@ -642,6 +749,7 @@ export async function captureLive(o0: CaptureOptions): Promise<CaptureResult> {
       }
       const { secrets } = writeLiveInto(o, wt, excludeNow, uploadMedia)
       await git(['add', '-A'], wt)
+      if (o.keepPresetParts) await keepBackParts(wt, base, o.keepPresetParts, git)
       if (o.keepPresetFiles?.length) await keepBack(wt, base, o.keepPresetFiles.filter((f) => f !== 'manifest.json'), git)
       const files = (await git(['diff', '--cached', '--name-only'], wt)).stdout.split('\n').filter(Boolean).sort()
       const local = localChanges(wt, secrets)
@@ -684,9 +792,13 @@ export async function captureLive(o0: CaptureOptions): Promise<CaptureResult> {
         : await git([...id, 'merge', '--ff-only', live], o.dir)
       if (m.code !== 0) {
         const conflicts = (await git(['diff', '--name-only', '--diff-filter=U'], o.dir)).stdout.split('\n').filter(Boolean)
-        await git(['merge', '--abort'], o.dir)
-        if (conflicts.length) return { status: 'conflict', conflicts }
-        return { status: 'error', message: (m.stderr.trim() || m.stdout.trim()).split('\n').slice(-3).join('\n') }
+        // scenes and settings that only one side changed combine by themselves; only the same setting changed two ways is a real clash
+        const settled = conflicts.length ? await settleJsonConflicts(o.dir, git, id, 'theirs', o.resolutions) : { done: false as const, files: [], clashes: [] }
+        if (!settled.done) {
+          await git(['merge', '--abort'], o.dir)
+          if (conflicts.length) return { status: 'conflict', conflicts: settled.files, clashes: settled.clashes }
+          return { status: 'error', message: (m.stderr.trim() || m.stdout.trim()).split('\n').slice(-3).join('\n') }
+        }
       }
       await git(['update-ref', syncRef(o.install), live], o.dir)
       copyLocalOnly(wt, o.dir, skipped)
@@ -704,7 +816,7 @@ export async function captureLive(o0: CaptureOptions): Promise<CaptureResult> {
 
 /**
  * In a scratch checkout holding OBS's version (staged), put the preset's version back for some files, and make the manifest list exactly the
- * scene layouts and output settings whose files are there.
+ * scene collections and profiles whose files are there.
  */
 async function keepBack(wt: string, base: string, keep: string[], git: GitRunner): Promise<void> {
   for (const f of keep) {

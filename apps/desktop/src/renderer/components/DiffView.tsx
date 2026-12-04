@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { ChangeDetail } from '../../../electron/api'
+import type { ChangeDetail, ChangeItem } from '../../../electron/api'
 import { Chip } from '../ui'
 import { Icon } from './Icon'
 
@@ -8,11 +8,11 @@ export function friendlyFile(file: string): string {
   let m: RegExpMatchArray | null
   if (file === 'manifest.json') return 'Preset information (plugins, versions, names)'
   if (file === 'assets.lock.json') return 'List of files the scenes use'
-  if ((m = file.match(/^collections\/(.+)\.platforms\.json$/))) return `Scene layout “${m[1]}”: sources that differ per system`
-  if ((m = file.match(/^collections\/(.+)\.json$/))) return `Scene layout “${m[1]}”`
-  if ((m = file.match(/^profiles\/([^/]+)\/service\.json$/))) return `Output settings “${m[1]}”: streaming service`
-  if ((m = file.match(/^profiles\/([^/]+)\/basic\.ini$/))) return `Output settings “${m[1]}”: main settings`
-  if ((m = file.match(/^profiles\/([^/]+)\/(.+)$/))) return `Output settings “${m[1]}”: ${m[2]}`
+  if ((m = file.match(/^collections\/(.+)\.platforms\.json$/))) return `Scene collection “${m[1]}”: sources that differ per system`
+  if ((m = file.match(/^collections\/(.+)\.json$/))) return `Scene collection “${m[1]}”`
+  if ((m = file.match(/^profiles\/([^/]+)\/service\.json$/))) return `Profile “${m[1]}”: streaming service`
+  if ((m = file.match(/^profiles\/([^/]+)\/basic\.ini$/))) return `Profile “${m[1]}”: main settings`
+  if ((m = file.match(/^profiles\/([^/]+)\/(.+)$/))) return `Profile “${m[1]}”: ${m[2]}`
   if (file === 'global/obs-websocket.json') return 'Remote-control settings (WebSocket)'
   if ((m = file.match(/^scripts\/projects\/[^/]+\/(.+)$/))) return `Script folder file: ${m[1]}`
   if ((m = file.match(/^scripts\/[^/]+\/(.+)$/))) return `Script: ${m[1]}`
@@ -20,6 +20,17 @@ export function friendlyFile(file: string): string {
   if ((m = file.match(/^local\/media\/[^/]+\/(.+)$/))) return `Copy of the file ${m[1]}`
   if ((m = file.match(/^media\/[^/]+\/(.+)$/))) return `File: ${m[1]}`
   return file
+}
+
+/** Scenes and sources that differ, one per line, in OBS's words. */
+export function ChangeItems({ items }: { items: ChangeItem[] }) {
+  const word = { added: 'new', removed: 'removed', changed: 'changed' } as const
+  return (
+    <ul className="px-2 pb-1.5 space-y-0.5 text-sm">
+      {items.slice(0, 12).map((i) => <li key={i.key}><span className="text-xs text-muted mr-1">{word[i.status]}</span>{i.label}</li>)}
+      {items.length > 12 && <li className="text-xs text-muted">…and {items.length - 12} more</li>}
+    </ul>
+  )
 }
 
 export function Patch({ text }: { text: string }) {
@@ -45,12 +56,11 @@ export function DiffView({ details, files }: { details?: ChangeDetail[]; files: 
               <Icon name={d.status === 'added' ? 'plus' : d.status === 'deleted' ? 'trash' : 'pencil'} size={14} style={{ color: `hsl(var(${color}))` }} />
               <span className="flex-1 min-w-0 truncate">{friendlyFile(d.file)}</span>
               {d.local && <Chip icon="drive">only on this computer</Chip>}
-              {(d.added > 0 || d.removed > 0) && (
-                <span className="text-xs mono shrink-0"><span style={{ color: 'hsl(var(--good))' }}>+{d.added}</span> <span style={{ color: 'hsl(var(--bad))' }}>−{d.removed}</span></span>
-              )}
+              {d.items && d.items.length > 0 && <span className="text-xs text-muted shrink-0">{d.items.length} {d.items.length === 1 ? 'difference' : 'differences'}</span>}
               {can && <Icon name={open === d.file ? 'up' : 'down'} size={14} className="text-muted" />}
             </button>
-            {open === d.file && d.patch && <div className="px-2 pb-2"><Patch text={d.patch} /></div>}
+            {d.items && d.items.length > 0 && <ChangeItems items={d.items} />}
+            {open === d.file && d.patch && <div className="px-2 pb-2"><p className="text-xs text-muted mb-1">Technical details (the file itself):</p><Patch text={d.patch} /></div>}
           </li>
         )
       })}

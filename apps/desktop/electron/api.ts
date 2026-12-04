@@ -7,6 +7,10 @@ export interface InstallInfo extends ObsInstall {
   baseLabel?: string
   collections: string[]
   profiles: string[]
+  /** The preset this OBS is linked to (one at most), and whether it has clashes waiting. */
+  presetPath?: string
+  presetName?: string
+  presetIssues?: number
 }
 
 export interface BundleSummary {
@@ -75,6 +79,14 @@ export interface RepoInfo {
   remoteUrl?: string
   /** The OBS this preset is linked to on this computer (saved from, applied to). Not set: the preset is on its own. */
   installId?: string
+  /** Every OBS linked to it (an OBS belongs to one preset; a preset may have several). */
+  installIds?: string[]
+  /** Clashes waiting for an answer. */
+  issues?: number
+  /** Its picture (a small PNG as a data address). */
+  icon?: string
+  /** A colour theme chosen for just this preset. */
+  theme?: string
   status: RepoStatus
   /** What it is called online, and a link when it is on github.com. */
   online?: { name: string; url?: string }
@@ -108,9 +120,9 @@ export interface SaveExtras { keysRemembered?: number; copied?: number; upload?:
 export type SaveResult =
   | ({ status: 'unchanged' } & SaveExtras)
   | ({ status: 'committed'; files: string[]; commit: string; merged: boolean } & SaveExtras)
-  | { status: 'conflict'; conflicts: string[] }
+  | { status: 'conflict'; conflicts: string[]; clashes?: { where: string }[] }
   | { status: 'dirty'; files: string[] }
-  /** OBS was never compared with this preset: saving from it would remove these (scene layouts / output settings) from the preset. */
+  /** OBS was never compared with this preset: saving from it would remove these (scene collections / profiles) from the preset. */
   | { status: 'would-remove'; removes: string[] }
   | { status: 'error'; message: string }
 
@@ -174,12 +186,28 @@ export interface StorageState { target: StorageTargetInfo | null; hasKeys: boole
 
 export interface Locations { assets: Record<string, string>; variables: Record<string, string> }
 
+export type { ChangeItem } from '@obs-config-loader/core'
 export type { ChangeDetail, OnlineComparison, ImportReport, ConflictMode, PluginFinding, RepoStatus, LogEntry, PullResult, PushResult, AssetNeed, GithubRepo, GitInstallHelp }
+
+export interface IssueClash { id: string; where: string; ours: string; theirs: string; deleted?: string }
+export interface PresetIssue { installId: string; at: string; clashes: IssueClash[] }
+export type AddChangesResult =
+  | { ok: true; status: 'saved' | 'nothing' | 'issue'; preset: string; issues?: number }
+  | { ok: false; error: string }
 
 export interface Api {
   platform: 'win32' | 'darwin' | 'linux'
   homeDir?: string
+  /** Clashes the same setting changed two ways (kept until answered). */
+  conflicts: {
+    list(): Promise<Record<string, number>>
+    get(presetPath: string): Promise<PresetIssue | null>
+    /** `choices`: clash id -> whose version the preset keeps. */
+    resolve(presetPath: string, choices: Record<string, 'preset' | 'obs'>): Promise<Done<object>>
+  }
   installs: {
+    /** The one button: add this OBS's work to the preset it is linked to. Never waits on checks. */
+    addChanges(installId: string): Promise<AddChangesResult>
     list(): Promise<InstallInfo[]>
     /** Start this OBS (any install that has a known way to start it). */
     launch(id: string): Promise<{ ok: boolean; message: string; command?: string }>
@@ -277,12 +305,13 @@ export interface Api {
     remove(path: string): Promise<void>
     /** Link the preset to an OBS on this computer, or (null) unlink it: the preset stays exactly as it is. */
     setInstall(path: string, installId: string | null): Promise<void>
+    unlink(path: string, installId: string): Promise<void>
     setRemote(path: string, url: string): Promise<Done<object>>
     publish(path: string, name: string, priv: boolean, org?: string, replace?: boolean): Promise<Done<{ url: string; pushed: boolean }>>
     /** What OBS has changed since the last save (dry run). */
     /** `changed`: what OBS has that the preset does not. `pending`: what the preset has that this OBS does not (null: not known yet). */
     live(path: string, installId: string, withDiff?: boolean): Promise<{ changed: string[]; details?: ChangeDetail[]; pending?: string[] | null; loaderRefresh?: { files: string[]; from: string; to: string; obsChanged: string }; unsynced?: boolean; presetSaved?: { date: string; by: string; subject: string }; obsChanged?: string } | { error: string }>
-    save(path: string, installId: string, commitDirtyFirst: boolean, onConflict?: SaveConflictChoice, confirmRemoval?: boolean, keepPresetFiles?: string[]): Promise<SaveResult>
+    save(path: string, installId: string, commitDirtyFirst: boolean, onConflict?: SaveConflictChoice, confirmRemoval?: boolean, keepPresetFiles?: string[], keepPresetParts?: Record<string, string[]>): Promise<SaveResult>
     pull(path: string, onConflict?: PullConflictChoice): Promise<PullResult>
     /** `force`: replace the online copy with this one (refused if someone pushed since we last looked). */
     push(path: string, force?: boolean): Promise<PushResult>
@@ -337,7 +366,10 @@ export interface Api {
     setOverrides(path: string, overrides: Record<string, Record<string, string | null>>): Promise<Done<object>>
     move(path: string, parentFolder: string): Promise<Done<{ repo: RepoInfo }>>
     rename(r: RenameRequest): Promise<Done<{ alsoInObs: boolean }>>
-    /** Take a scene layout or output settings out of a preset. With `installId`, also out of that OBS (by exact file/folder name; OBS must be closed). */
+    /** Take a scene collection or profile out of a preset. With `installId`, also out of that OBS (by exact file/folder name; OBS must be closed). */
+    setIcon(path: string): Promise<Done<{ cancelled?: boolean }>>
+    removeIcon(path: string): Promise<Done<object>>
+    setTheme(path: string, theme: string | null): Promise<{ ok: true }>
     removePart(r: { path: string; kind: 'layout' | 'output'; id: string; installId?: string }): Promise<Done<{ alsoInObs: boolean }>>
     /** Rename the GitHub repository (the app always keeps the `OBS-Config-` start). */
     renameOnline(path: string, name: string): Promise<Done<{ name: string }>>

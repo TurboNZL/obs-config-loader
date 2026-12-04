@@ -14,7 +14,7 @@ import { ScriptTabsContext, ScriptView, TabBar, applyScriptEvent, type ScriptTab
 
 type Tab = 'home' | 'presets' | 'installs' | 'import' | 'settings' | 'guides' | 'appearance' | 'about'
 const TABS: [Tab, string, IconName][] = [
-  ['home', 'Home', 'home'], ['presets', 'Presets', 'layers'], ['installs', 'OBS on this computer', 'monitor'], ['settings', 'Settings', 'settings'],
+  ['home', 'Home', 'home'], ['installs', 'Installations', 'monitor'], ['presets', 'Presets', 'layers'], ['settings', 'Settings', 'settings'],
   ['guides', 'Help', 'help'], ['appearance', 'Look', 'palette'], ['about', 'About', 'info'],
 ]
 
@@ -25,9 +25,9 @@ const ls = {
 /** Which tab the app opens on: the one the person chose in Settings, or the one they were on last time. */
 function startTab(): Tab {
   const ids = TABS.map((t) => t[0]) as string[]
-  const want = ls.get('obscl.startTab') ?? 'home'
+  const want = ls.get('obscl.startTab') ?? 'installs'
   const pick = want === 'last' ? ls.get('obscl.lastTab') : want
-  return pick && ids.includes(pick) ? (pick as Tab) : 'home'
+  return pick && ids.includes(pick) ? (pick as Tab) : 'installs'
 }
 
 export function App() {
@@ -35,6 +35,10 @@ export function App() {
   useEffect(() => { if (tab !== 'import') ls.set('obscl.lastTab', tab) }, [tab])
   // the last answer is shown at once while the real one is worked out (a cold start otherwise shows an empty page for seconds)
   const [installs, setInstalls] = useState<InstallInfo[] | null>(() => { try { const c = localStorage.getItem('obscl.cache.installs'); return c ? (JSON.parse(c) as InstallInfo[]).map((i) => ({ ...i, running: false })) : null } catch { return null } })
+  // presets with something that needs an answer: a number next to Presets, and a warning above the OBS that follows them
+  const [issues, setIssues] = useState(0)
+  const loadIssues = () => window.obsLoader.conflicts.list().then((m) => setIssues(Object.values(m).filter((n) => n > 0).length)).catch(() => setIssues(0))
+  useEffect(() => { void loadIssues(); window.addEventListener('obscl:issues', loadIssues); return () => window.removeEventListener('obscl:issues', loadIssues) }, [])
   const [preselect, setPreselect] = useState<string | undefined>()
   const [openPath, setOpenPath] = useState<string | undefined>()
 
@@ -60,7 +64,7 @@ export function App() {
   const refresh = () => window.obsLoader.installs.list().then((l) => { setInstalls(l); try { localStorage.setItem('obscl.cache.installs', JSON.stringify(l)) } catch { /* only a speed-up */ } })
   useEffect(() => { void refresh() }, [])
 
-  const go = (t: Tab, installId?: string) => { setPreselect(installId); setOpenPath(undefined); setTab(t); void refresh() }
+  const go = (t: Tab, installId?: string) => { setPreselect(installId); setOpenPath(undefined); setTab(t); void refresh(); void loadIssues() }
   const applyRepo = (dir: string, installId?: string) => { setPreselect(installId); setOpenPath(dir); setTab('import') }
 
   const current = scripts.find((t) => t.key === scriptTab)
@@ -75,7 +79,7 @@ export function App() {
         <div className="px-2 py-3 font-bold">OBS Config Loader</div>
         {TABS.map(([id, label, icon]) => (
           <button key={id} className="bt-nav w-full text-left px-3 py-2 flex items-center gap-2.5" aria-current={tab === id ? 'page' : undefined} onClick={() => go(id)}>
-            <Icon name={icon} size={17} />{label}
+            <Icon name={icon} size={17} />{label}{id === 'presets' && issues > 0 && <span className="ml-auto text-xs font-semibold rounded-full px-1.5 py-0.5 bg-warn/20" aria-label={`${issues} preset${issues === 1 ? '' : 's'} need${issues === 1 ? 's' : ''} attention`}>({issues})</span>}
           </button>
         ))}
       </nav>

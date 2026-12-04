@@ -74,7 +74,7 @@ const launch = async (extraEnv = {}) => {
   await page.click('nav >> text=Presets')
   return { app, page }
 }
-const reopen = async (page) => { await page.click('nav >> text=OBS on this computer'); await page.click('nav >> text=Presets') }
+const reopen = async (page) => { await page.click('nav >> text=Installations'); await page.click('nav >> text=Presets') }
 
 ;(async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r))
@@ -125,19 +125,19 @@ const reopen = async (page) => { await page.click('nav >> text=OBS on this compu
   console.log('4. someone else pushes a change to the same line; Sync shows both and I choose')
   const other = path.join(root, 'other'); fs.mkdirSync(other); git(other, 'clone', '-q', bare, '.')
   const op = path.join(other, 'collections/main.json')
-  let o = JSON.parse(fs.readFileSync(op, 'utf8')); o.current_scene = 'THEIRS'; fs.writeFileSync(op, JSON.stringify(o, null, 4) + '\n')
+  let o = JSON.parse(fs.readFileSync(op, 'utf8')); o.sources.find((x) => x.name === 'Backdrop').settings.color = 222; fs.writeFileSync(op, JSON.stringify(o, null, 4) + '\n')
   git(other, 'commit', '-qam', 'their edit'); git(other, 'push', '-q')
-  j = readScene(); j.current_scene = 'MINE'; writeScene(j)
+  j = readScene(); j.sources.find((x) => x.name === 'Backdrop').settings.color = 111; writeScene(j)
   await reopen(page)
-  check('nothing is taken from GitHub by itself', JSON.parse(fs.readFileSync(path.join(repoDir, 'collections/main.json'), 'utf8')).current_scene !== 'THEIRS')
+  check('nothing is taken from GitHub by itself', JSON.parse(fs.readFileSync(path.join(repoDir, 'collections/main.json'), 'utf8')).sources.find((x) => x.name === 'Backdrop').settings.color !== 222)
   await main.locator('button:text-is("Sync")').click()
-  await page.waitForSelector('text=both changed')
+  await page.waitForSelector('text=the very same thing differently')
   await page.screenshot({ path: OUT + '/g2-sync-clash.png', fullPage: true })
   const clashText = await main.innerText()
   check('the clash shows the latest update on each side', /This computer:\s*last update/.test(clashText) && /GitHub:\s*last update/.test(clashText) && clashText.includes('their edit'))
   await main.locator('button:has-text("Use GitHub’s")').click()
   await main.locator('[role="status"]:has-text("Synced")').waitFor()
-  check('their version won only the clashing line', JSON.parse(fs.readFileSync(path.join(repoDir, 'collections/main.json'), 'utf8')).current_scene === 'THEIRS')
+  check('their version won only the clashing line', JSON.parse(fs.readFileSync(path.join(repoDir, 'collections/main.json'), 'utf8')).sources.find((x) => x.name === 'Backdrop').settings.color === 222)
   check('my other edit survived the merge', fs.readFileSync(path.join(repoDir, 'collections/main.json'), 'utf8').includes('LiveEdit1'))
   check('and the combined result was uploaded', git(bare, 'rev-list', '--count', 'main') === git(repoDir, 'rev-list', '--count', 'HEAD'))
 
@@ -232,6 +232,8 @@ const reopen = async (page) => { await page.click('nav >> text=OBS on this compu
   const op2 = path.join(other, 'collections/main.json')
   git(other, 'pull', '-q', '--no-rebase'); let o2 = JSON.parse(fs.readFileSync(op2, 'utf8')); o2.current_scene = 'NEWER ONLINE'; fs.writeFileSync(op2, JSON.stringify(o2, null, 4) + '\n')
   git(other, 'commit', '-qam', 'newer'); git(other, 'push', '-q')
+  // an OBS follows ONE preset; other presets made from it may have taken it over: point it back at this one
+  await page.evaluate(async () => { const l = await window.obsLoader.repos.list(); const i = (await window.obsLoader.installs.list())[0]; const m = l.find((r) => r.name === 'Main stream'); if (m && i) await window.obsLoader.repos.setInstall(m.path, i.id) })
   await reopen(page)
   await main.locator('text=GitHub has 1 newer change').waitFor()
   check('a preset that is behind says so, by asking GitHub', true)
@@ -274,7 +276,7 @@ const reopen = async (page) => { await page.click('nav >> text=OBS on this compu
   await mine.locator('button:text-is("Sync")').click()
   // a clean combine: no question, one message
   await mine.locator('[role="status"]:has-text("Synced")').waitFor()
-  check('it combined without asking', (await mine.locator('text=both changed').count()) === 0)
+  check('it combined without asking', (await mine.locator('text=the very same thing differently').count()) === 0)
   check('and said it got GitHub\'s update and uploaded', /got the newest from GitHub/.test(await mine.innerText()) && /uploaded to GitHub/.test(await mine.innerText()))
   check('their edit is in the preset', git(local2, 'log', '--format=%s').includes('their divergent edit'))
   check('my edit is in the preset too', fs.readFileSync(path.join(local2, 'collections/main.json'), 'utf8').includes('LocalNewer1'))
@@ -296,11 +298,11 @@ const reopen = async (page) => { await page.click('nav >> text=OBS on this compu
   const evening = path.join(remotes, 'OBS-Config-Evening-show.git')
   const mc = card('Main stream')
   await mc.locator('button[aria-label="Show details"]').click()
-  await mc.locator('input[aria-label="Upload scene layout Main to GitHub"]').click()
+  await mc.locator('input[aria-label="Upload scene collection Main to GitHub"]').click()
   await mc.locator('text=GitHub is updated').waitFor()
-  check('GitHub no longer has that scene layout', !git(evening, 'ls-tree', '-r', '--name-only', 'main').includes('collections/main.json'))
+  check('GitHub no longer has that scene collection', !git(evening, 'ls-tree', '-r', '--name-only', 'main').includes('collections/main.json'))
   check('but this computer still has it', fs.existsSync(path.join(local2, 'collections/main.json')))
-  check('and the preset says it is only here', (await mc.innerText()).includes('Not on GitHub:') && (await mc.innerText()).includes('scene layout “Main”'))
+  check('and the preset says it is only here', (await mc.innerText()).includes('Not on GitHub:') && (await mc.innerText()).includes('scene collection “Main”'))
   await app.close()
 
   console.log('10. git missing: the app says how to get it')

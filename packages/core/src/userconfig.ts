@@ -3,7 +3,7 @@ import * as nodePath from 'node:path'
 import { getIni, setIni } from './ini.js'
 
 /**
- * Which scene layout and output settings OBS opens with. Since OBS 31 that is in `user.ini` (the old `global.ini` is only
+ * Which scene collection and profile OBS opens with. Since OBS 31 that is in `user.ini` (the old `global.ini` is only
  * copied from once, when OBS first upgrades); older OBS reads `global.ini`. Reading prefers `user.ini`; writing updates
  * every one of the two that exists (and `user.ini` alone for an OBS that has never run, because creating a `global.ini`
  * with no version in it makes a new OBS try to migrate it).

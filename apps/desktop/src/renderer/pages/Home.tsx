@@ -88,7 +88,7 @@ export function HomePage({ installs, go }: { installs: InstallInfo[] | null; go:
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Stat icon="layers" value={String(list.length)} label={list.length === 1 ? 'preset' : 'presets'} kind="local" />
         <Stat icon="cloud" value={`${online} / ${list.length}`} label="backed up on GitHub" kind="cloud" />
-        <Stat icon="grid" value={String(total((o) => o.layouts.reduce((n, l) => n + l.scenes, 0)))} label={`scenes in ${plural(total((o) => o.layouts.length), 'scene layout')}`} />
+        <Stat icon="grid" value={String(total((o) => o.layouts.reduce((n, l) => n + l.scenes, 0)))} label={`scenes in ${plural(total((o) => o.layouts.length), 'scene collection')}`} />
         <Stat icon="image" value={String(total((o) => o.files.length))} label={`files used (${size(total((o) => o.files.reduce((n, f) => n + f.size, 0)))})`} />
         <Stat icon="key" value={String(total((o) => o.keys.count))} label="stream keys kept on this computer" />
         <Stat icon="drive" value={size(total((o) => o.sizeBytes))} label="space the presets take" kind="local" />
@@ -138,16 +138,16 @@ export function HomePage({ installs, go }: { installs: InstallInfo[] | null; go:
         </div>
       )}
 
-      <Card title={<span className="inline-flex items-center gap-2"><Icon name="monitor" /> OBS on this computer</span>} right={<button className="btn btn-ghost px-2 py-1 text-sm" onClick={() => go('installs')}>Manage…</button>}>
+      <Card title={<span className="inline-flex items-center gap-2"><Icon name="monitor" /> Installations</span>} right={<button className="btn btn-ghost px-2 py-1 text-sm" onClick={() => go('installs')}>Manage…</button>}>
         {installs === null && <p className="text-sm text-muted">Looking for OBS…</p>}
-        {installs && found.length === 0 && <Message tone="warn">No OBS found yet. Install OBS Studio, or tell this app where yours is under “OBS on this computer”.</Message>}
+        {installs && found.length === 0 && <Message tone="warn">No OBS found yet. Install OBS Studio, or tell this app where yours is under “Installations”.</Message>}
         {found.length > 0 && (
           <ul className="space-y-1">
             {found.map((i) => (
               <li key={i.id} className="flex items-center gap-2 flex-wrap text-sm">
                 <span className="font-medium">{i.label}</span>
                 <Chip>{KIND_LABEL[i.kind] ?? i.kind}</Chip>
-                {i.configExists && <span className="text-muted">{plural(i.collections.length, 'scene layout')}, {plural(i.profiles.length, 'output setting')}</span>}
+                {i.configExists && <span className="text-muted">{plural(i.collections.length, 'scene collection')}, {plural(i.profiles.length, 'profile')}</span>}
                 {!i.configExists && <Chip tone="warn">not opened yet</Chip>}
                 {i.running && <Chip tone="warn">open now</Chip>}
               </li>

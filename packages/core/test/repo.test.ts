@@ -193,15 +193,15 @@ describe('merging live edits with changes made in the repo', () => {
     const { dir, h, inst, scene } = setup()
     await initRepo(dir)
     await captureLive({ host: h, install: inst, dir, name: 'Mine' })
-    edit(dir, (j) => { j.current_scene = 'From the repo' })
+    edit(dir, (j) => { j.sources.find((s: any) => s.name === 'Chat').settings.css = 'From the repo' })
     await commitAll(dir, 'repo edit')
     const before = git(dir, 'rev-parse', 'HEAD')
     const live = JSON.parse(fs.readFileSync(scene, 'utf8'))
-    live.current_scene = 'From OBS'
+    live.sources.find((s: any) => s.name === 'Chat').settings.css = 'From OBS'
     fs.writeFileSync(scene, JSON.stringify(live))
 
     const r = await captureLive({ host: h, install: inst, dir })
-    expect(r).toEqual({ status: 'conflict', conflicts: ['collections/main.json'] })
+    expect(r).toMatchObject({ status: 'conflict', conflicts: ['collections/main.json'], clashes: [{ where: expect.stringContaining('Source “Chat”') }] })
     expect(git(dir, 'rev-parse', 'HEAD')).toBe(before)
     expect(git(dir, 'status', '--porcelain')).toBe('')
     expect(fs.readFileSync(nodePath.join(dir, 'collections/main.json'), 'utf8')).toContain('From the repo')
@@ -248,7 +248,7 @@ describe('remotes', () => {
     expect(await pullRepo(b)).toEqual({ status: 'up-to-date' })
     const p = nodePath.join(b, 'collections/main.json')
     const j = JSON.parse(fs.readFileSync(p, 'utf8'))
-    j.current_scene = 'From B'
+    j.sources.find((s: any) => s.name === 'Chat').settings.css = 'From B'
     fs.writeFileSync(p, JSON.stringify(j, null, 4) + '\n')
     await commitAll(b, 'B edit')
     expect(await pushRepo(b)).toEqual({ status: 'pushed' })
@@ -263,13 +263,13 @@ describe('remotes', () => {
     const edit = (dir: string, v: string) => {
       const p = nodePath.join(dir, 'collections/main.json')
       const j = JSON.parse(fs.readFileSync(p, 'utf8'))
-      j.current_scene = v
+      j.sources.find((s: any) => s.name === 'Chat').settings.css = v
       fs.writeFileSync(p, JSON.stringify(j, null, 4) + '\n')
     }
     edit(b, 'B'); await commitAll(b, 'B'); await pushRepo(b)
     edit(a, 'A'); await commitAll(a, 'A')
     const r = await pullRepo(a)
-    expect(r).toEqual({ status: 'conflict', conflicts: ['collections/main.json'] })
+    expect(r).toMatchObject({ status: 'conflict', conflicts: ['collections/main.json'], clashes: [{ where: expect.stringContaining('Source “Chat”') }] })
     expect(fs.readFileSync(nodePath.join(a, 'collections/main.json'), 'utf8')).not.toContain('<<<<<<<')
     expect((await repoStatus(a)).dirtyFiles).toEqual([])
   })

@@ -6,7 +6,7 @@ import { variantsPathFor } from './variants.js'
 import type { Manifest } from './types.js'
 
 /**
- * A preset has two parts. The part git tracks (scenes, output settings, scripts, plugin list) can go online. The part in
+ * A preset has two parts. The part git tracks (scenes, profile, scripts, plugin list) can go online. The part in
  * `local/` never leaves this computer: stream keys, copies of the big files the scenes use, and this preset's own choices
  * about what is uploaded. Saving from OBS fills both, so the preset is a complete copy on this computer.
  */
@@ -20,7 +20,7 @@ export interface LocalSettings {
   /** Bookkeeping: the parts git was last told to leave out (so a part that is uploaded again can be noticed). */
   kept?: string[]
   cloud?: {
-    /** Parts that stay on this computer when the preset is uploaded (scene layout / output settings ids from the manifest). */
+    /** Parts that stay on this computer when the preset is uploaded (scene collection / profile ids from the manifest). */
     skip?: CloudSkip
     /** Files (asset ids) that ARE uploaded. Default: none (they are big). */
     media?: string[]
