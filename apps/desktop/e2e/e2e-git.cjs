@@ -75,6 +75,22 @@ const launch = async (extraEnv = {}) => {
   return { app, page }
 }
 const reopen = async (page) => { await page.click('nav >> text=Installations'); await page.click('nav >> text=Presets') }
+// the OBS and its preset are dealt with on the Installations tab; the preset tile only talks to GitHub
+const inst = (page) => page.locator('section[aria-label^="Installation"]').first()
+const addMine = async (page) => {
+  await page.click('nav >> text=Installations')
+  const t = inst(page)
+  await t.locator('button:has-text("Add my changes")').click()
+  await t.locator('[role="status"], [role="alert"]').filter({ hasText: /Added your changes|already has everything|clash|Could not|went wrong/ }).first().waitFor()
+  const text = await t.innerText()
+  await page.click('nav >> text=Presets')
+  return text
+}
+const ghSync = async (tile) => {
+  await tile.locator('button:text-is("Sync with GitHub")').click()
+  await tile.locator('[role="status"]:has-text("Synced"), [role="status"]:has-text("Already in sync")').first().waitFor()
+}
+const openBackup = async (t) => { await t.locator('button:has-text("Back up online")').first().click() }
 
 ;(async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r))
@@ -114,12 +130,15 @@ const reopen = async (page) => { await page.click('nav >> text=Installations'); 
   console.log('3. edit in OBS, save, push')
   const repoDir = path.join(docs, 'Main stream')
   let j = readScene(); j.sources.push({ id: 'color_source', name: 'LiveEdit1', settings: { color: 2 } }); writeScene(j)
-  await reopen(page)
-  await page.waitForSelector('text=/has \\d+ changes? this preset does not have yet/')
-  await main.locator('button:text-is("Sync")').click()
-  await main.locator('[role="status"]:has-text("uploaded to GitHub")').waitFor()
-  check('one press saved it and uploaded it: remote has both saves', git(bare, 'rev-list', '--count', 'main') === '2')
-  await main.locator('button:text-is("Sync")').click()
+  await page.click('nav >> text=Installations')
+  await inst(page).locator('text=/You have \\d+ changes? to add/').waitFor()
+  check('the installation says what it has to add, by name', (await inst(page).innerText()).includes('LiveEdit1'))
+  await page.click('nav >> text=Presets')
+  await addMine(page)
+  check('adding the changes saved them into the preset', fs.readFileSync(path.join(repoDir, 'collections/main.json'), 'utf8').includes('LiveEdit1'))
+  await ghSync(main)
+  check('and GitHub sync uploaded it: remote has both saves', git(bare, 'rev-list', '--count', 'main') === '2')
+  await main.locator('button:text-is("Sync with GitHub")').click()
   await page.waitForSelector('text=Already in sync')
 
   console.log('4. someone else pushes a change to the same line; Sync shows both and I choose')
@@ -130,7 +149,8 @@ const reopen = async (page) => { await page.click('nav >> text=Installations'); 
   j = readScene(); j.sources.find((x) => x.name === 'Backdrop').settings.color = 111; writeScene(j)
   await reopen(page)
   check('nothing is taken from GitHub by itself', JSON.parse(fs.readFileSync(path.join(repoDir, 'collections/main.json'), 'utf8')).sources.find((x) => x.name === 'Backdrop').settings.color !== 222)
-  await main.locator('button:text-is("Sync")').click()
+  await addMine(page)
+  await main.locator('button:text-is("Sync with GitHub")').click()
   await page.waitForSelector('text=the very same thing differently')
   await page.screenshot({ path: OUT + '/g2-sync-clash.png', fullPage: true })
   const clashText = await main.innerText()
@@ -146,9 +166,8 @@ const reopen = async (page) => { await page.click('nav >> text=Installations'); 
   let r = JSON.parse(fs.readFileSync(rp, 'utf8')); r.current_scene = 'FROM THE AI'; fs.writeFileSync(rp, JSON.stringify(r, null, 4) + '\n')
   git(repoDir, 'commit', '-qam', 'AI tweak')
   j = readScene(); j.current_scene = 'FROM OBS'; writeScene(j)
-  await reopen(page)
-  await main.locator('button:text-is("Sync")').click()
-  await main.locator('[role="status"]:has-text("Synced")').waitFor()
+  await addMine(page)
+  await ghSync(main)
   await page.screenshot({ path: OUT + '/g3-save-conflict.png', fullPage: true })
   check('OBS won the clashing line without asking', JSON.parse(fs.readFileSync(rp, 'utf8')).current_scene === 'FROM OBS')
 
@@ -158,8 +177,10 @@ const reopen = async (page) => { await page.click('nav >> text=Installations'); 
   await page.click('button:has-text("Save preset")')
   const second = card('Second')
   await second.waitFor()
+  await openBackup(second)
   await second.locator('label:has-text("Back up online") input').click()
   await page.waitForSelector('text=Backed up online at')
+  await page.locator('div[role="dialog"] button[aria-label="Hide details"]').click()
   check('second GitHub repository exists with the save', git(path.join(remotes, 'OBS-Config-Second.git'), 'rev-list', '--count', 'main') === '1')
   check('GitHub was asked to create it once', apiCalls.filter((c) => c.startsWith('POST') ).length === 2)
 
@@ -175,13 +196,15 @@ const reopen = async (page) => { await page.click('nav >> text=Installations'); 
     await page.click('button:has-text("Save preset")')
     const t = card('Taken')
     await t.waitFor()
+    await openBackup(t)
     await t.locator('label:has-text("Back up online") input').click()
     await page.waitForSelector('text=already exists')
-    check('it says the repository already exists and asks before touching it', (await t.innerText()).includes('replace everything in it with this preset'))
+    check('it says the repository already exists and asks before touching it', (await page.locator('div[role="dialog"]').innerText()).includes('replace everything in it with this preset'))
     check('nothing was changed on GitHub by asking', git(taken, 'ls-tree', '-r', '--name-only', 'main') === 'old-setup.txt')
     await page.screenshot({ path: OUT + '/g2b-replace.png', fullPage: true })
     await t.locator('button:has-text("Yes, replace what is in it")').click()
-    await t.locator('text=/Backed up online at .*OBS-Config-Taken/').waitFor()
+    await page.locator('text=/Backed up online at .*OBS-Config-Taken/').waitFor()
+    await page.locator('div[role="dialog"] button[aria-label="Hide details"]').click()
     const held = git(taken, 'ls-tree', '-r', '--name-only', 'main').split('\n')
     check('the existing repository now holds the preset', held.includes('manifest.json'))
     check('and no longer holds what was in it', !held.includes('old-setup.txt'))
@@ -237,12 +260,16 @@ const reopen = async (page) => { await page.click('nav >> text=Installations'); 
   await reopen(page)
   await main.locator('text=GitHub has 1 newer change').waitFor()
   check('a preset that is behind says so, by asking GitHub', true)
-  await main.locator('button:text-is("Sync")').click()
+  await main.locator('button:text-is("Sync with GitHub")').click()
   await main.locator('[role="status"]:has-text("got the newest from GitHub")').waitFor()
-  check('one Sync got the update and put it into OBS', readScene().current_scene === 'NEWER ONLINE')
-  await page.click('nav >> text=Presets')
-  await card('Main stream').locator('text=/and this preset match/').waitFor()
+  await page.click('nav >> text=Installations')
+  await inst(page).locator('text=/has \\d+ updates? this OBS does not have yet/').waitFor()
+  await inst(page).locator('button:has-text("Update this OBS from")').click()
+  await inst(page).locator('[role="status"]:has-text("Put “Main stream” into")').waitFor()
+  check('the installation took the update from the preset', readScene().current_scene === 'NEWER ONLINE')
+  await inst(page).locator('text=/Up to date with/').waitFor()
   check('afterwards OBS and the preset match', true)
+  await page.click('nav >> text=Presets')
   // and somebody pushes again before the file is opened
   { const op3 = path.join(other, 'collections/main.json'); git(other, 'pull', '-q', '--no-rebase'); const o3 = JSON.parse(fs.readFileSync(op3, 'utf8')); o3.current_scene = 'NEWEST'; fs.writeFileSync(op3, JSON.stringify(o3, null, 4) + '\n'); git(other, 'commit', '-qam', 'newest'); git(other, 'push', '-q') }
   // drop the preset from this computer, then open the file: it fetches the latest and makes the preset again
@@ -265,7 +292,7 @@ const reopen = async (page) => { await page.click('nav >> text=Installations'); 
   await card('Main stream').waitFor()
   check('and it is a preset again, still linked online', (await card('Main stream').innerText()).includes('OBS-Config-Main-stream'))
 
-  console.log('9b. GitHub and this computer both moved on, in different places: one Sync combines them with no question')
+  console.log('9b. GitHub and this computer both moved on, in different places: adding the changes and syncing combine them with no question')
   const local2 = path.join(docs, 'Main stream-2')
   const addLocalEdit = (name) => { const j2 = readScene(); j2.sources.push({ id: 'color_source', name, settings: { color: 3 } }); writeScene(j2) }
   const theyPush = (msg) => { git(other, 'fetch', '-q'); git(other, 'reset', '-q', '--hard', 'origin/main'); fs.appendFileSync(path.join(other, 'manifest.json'), '\n'); git(other, 'commit', '-qam', msg); git(other, 'push', '-q') }
@@ -273,7 +300,8 @@ const reopen = async (page) => { await page.click('nav >> text=Installations'); 
   addLocalEdit('LocalNewer1')
   await reopen(page)
   const mine = card('Main stream')
-  await mine.locator('button:text-is("Sync")').click()
+  await addMine(page)
+  await mine.locator('button:text-is("Sync with GitHub")').click()
   // a clean combine: no question, one message
   await mine.locator('[role="status"]:has-text("Synced")').waitFor()
   check('it combined without asking', (await mine.locator('text=the very same thing differently').count()) === 0)

@@ -52,6 +52,14 @@ fs.writeFileSync(path.join(cfg, 'plugin_manager/modules.json'), JSON.stringify([
   const page = await app.firstWindow()
 
   // the manager is a popup over everything: close it before using the tile's own buttons or the sidebar
+  const addTo = async (name) => {
+    await page.evaluate(async (n) => { const l = await window.obsLoader.repos.list(); const i = (await window.obsLoader.installs.list())[0]; const r = l.find((x) => x.name === n); if (r && i) await window.obsLoader.repos.setInstall(r.path, i.id) }, name)
+    await page.click('nav >> text=Installations')
+    const t = page.locator('section[aria-label^="Installation"]').first()
+    await t.locator('button:has-text("Add my changes")').click()
+    await t.locator('[role="status"], [role="alert"]').filter({ hasText: /Added your changes|already has everything|clash|Could not/ }).first().waitFor()
+    await page.click('nav >> text=Presets')
+  }
   const closeManager = async () => { const c = page.locator('div[role="dialog"] button[aria-label="Hide details"]'); if (await c.count()) await c.first().click() }
   { const _click = page.click.bind(page); page.click = async (sel, ...a) => { if (/^nav/.test(sel)) await closeManager(); return _click(sel, ...a) } }
   page.on('pageerror', (e) => console.log('[pageerror]', e.message))
@@ -197,8 +205,7 @@ fs.writeFileSync(path.join(cfg, 'plugin_manager/modules.json'), JSON.stringify([
   await bc.locator('text=applies the next time you update').waitFor()
   check('"scripts" is back on in the preset', !JSON.parse(fs.readFileSync(path.join(defaultRoot, 'Both/manifest.json'), 'utf8')).exclude)
   await closeManager()
-  await bc.locator('button:text-is("Sync")').click()
-  await bc.locator('[role="status"]:has-text("Synced")').waitFor()
+  await addTo('Both')
   await bc.locator('button[aria-label="Show details"]').click()
   check('the next save puts the script back', fs.existsSync(path.join(defaultRoot, 'Both/scripts')))
   const sel = bc.locator('select[aria-label="Window Capture (X11) on Windows"]')
@@ -219,8 +226,7 @@ fs.writeFileSync(path.join(cfg, 'plugin_manager/modules.json'), JSON.stringify([
   check('it is in the new folder', fs.existsSync(path.join(dest, 'Both/manifest.json')) && fs.existsSync(path.join(dest, 'Both/.git')))
   check('and gone from the old one', !fs.existsSync(path.join(defaultRoot, 'Both')))
   await page.waitForTimeout(800); await closeManager()
-  await card('Both').locator('button:text-is("Sync")').click()
-  await card('Both').locator('[role="status"]:has-text("Already in sync"), [role="status"]:has-text("Synced")').waitFor()
+  await addTo('Both')
   check('and it still saves from OBS', true)
 
   console.log('9. Settings: change where presets are kept')
@@ -394,27 +400,29 @@ fs.writeFileSync(path.join(cfg, 'plugin_manager/modules.json'), JSON.stringify([
     for (const r of execFileSync('git', ['for-each-ref', '--format=%(refname)', 'refs/obs-config-loader/synced'], { cwd: gitDir, encoding: 'utf8' }).split('\n').filter(Boolean)) execFileSync('git', ['update-ref', '-d', r], { cwd: gitDir })
     // make this OBS differ from the preset, as a different computer's OBS would
     await page.evaluate(async () => { const l = await window.obsLoader.repos.list(); const i = (await window.obsLoader.installs.list())[0]; const o = l.find((r) => r.name === 'Other'); if (o && i) await window.obsLoader.repos.setInstall(o.path, i.id) })
-    fs.rmSync(path.join(cfg, 'basic/scenes/Gameplay.json')) // a layout the preset has and this OBS does not (saved on another computer)
-    await page.click('nav >> text=Home'); await page.click('nav >> text=Presets')
-    const o = card('Other')
-    await o.locator('text=/Not compared yet/').waitFor({ timeout: 30000 })
+    fs.rmSync(path.join(cfg, 'basic/scenes/Gameplay.json')) // a scene collection the preset has and this OBS does not (saved on another computer)
+    await page.click('nav >> text=Home'); await page.click('nav >> text=Installations')
+    const o = page.locator('section[aria-label^="Installation"]').first()
+    await o.locator('text=/Never compared with/').waitFor({ timeout: 30000 })
     const t = await o.innerText()
-    check('it says they were never compared, and when each side last changed', /Not compared yet: they differ in/.test(t) && /was last saved/.test(t) && /the linked OBS last changed/.test(t))
-    check('it does not claim OBS made changes', !/has \d+ changes? this preset does not have yet/.test(t))
-    await o.locator('button:text-is("Sync")').click()
-    await o.locator('text=/would remove things from the preset/').waitFor({ timeout: 30000 })
-    check('updating from it asks first, and names what would go', (await o.innerText()).includes('Scene collection'))
-    check('nothing was removed by asking', fs.readdirSync(path.join(gitDir, 'collections')).length > 0)
+    check('it says they were never compared', /Never compared with “Other” on this computer: they differ in/.test(t))
+    check('it does not claim OBS made changes', !/You have \d+ changes? to add/.test(t))
+    await o.locator('button:has-text("Add my changes")').click()
+    await o.locator('[role="status"]:has-text("Added")').waitFor({ timeout: 30000 })
+    check('adding never removes the preset’s other scene collections (and never asks)', fs.readdirSync(path.join(gitDir, 'collections')).filter((f) => !f.includes('.platforms.')).length > 1)
     await page.screenshot({ path: OUT + '/p10-unsynced.png', fullPage: true })
-    // the way out that keeps the preset: put it into OBS (one click, authoritative), and the "not compared" notice is gone afterwards
-    await o.locator('button:has-text("No, put the preset into OBS instead")').click()
-    await page.waitForSelector('text=/Applied “Other”/', { timeout: 30000 })
-    await o.locator('text=/Not compared yet/').waitFor({ state: 'detached', timeout: 30000 })
-    check('after Apply the notice is gone', !/Not compared yet/.test(await o.innerText()))
-    check('and it says OBS and the preset match', /match/.test(await o.innerText()))
-    check('the layout that was missing is back in OBS', fs.existsSync(path.join(cfg, 'basic/scenes/Gameplay.json')))
+    // the preset still has a scene collection OBS lacks: the installation offers it, one click, and the "not compared" notice is gone afterwards
+    try { await o.locator('button:has-text("Update this OBS from")').waitFor({ timeout: 8000 }) } catch (e) { console.log('TILE:', await o.innerText()); throw e }
+    await o.locator('button:has-text("Update this OBS from")').click()
+    await o.locator('[role="status"]:has-text("Put “Other” into")').waitFor({ timeout: 30000 })
+    await o.locator('text=/Never compared with/').waitFor({ state: 'detached', timeout: 30000 })
+    check('after the update the notice is gone', !/Never compared with/.test(await o.innerText()))
+    try { await o.locator('text=/Up to date with/').waitFor({ timeout: 8000 }) } catch (e) { console.log('TILE:', await o.innerText()); throw e }
+    check('and it says OBS and the preset match', /Up to date with/.test(await o.innerText()))
+    check('the scene collection that was missing is back in OBS', fs.existsSync(path.join(cfg, 'basic/scenes/Gameplay.json')))
+    await page.click('nav >> text=Presets')
     // the manager popup: jumping to the last section scrolls only its own content, the popup stays inside the window
-    await o.locator('button[aria-label="Show details"]').click()
+    await card('Other').locator('button[aria-label="Show details"]').click()
     const dlg = page.locator('div[role="dialog"][aria-label="Manage Other"]')
     await dlg.waitFor()
     await dlg.locator('button:has-text("History & more")').click()
@@ -438,12 +446,13 @@ fs.writeFileSync(path.join(cfg, 'plugin_manager/modules.json'), JSON.stringify([
     const mp = path.join(root, 'ud', 'sync-marks.json'); const marks = JSON.parse(fs.readFileSync(mp, 'utf8'))
     for (const k of Object.keys(marks)) if (k.startsWith(path.resolve(gitDir) + '|')) marks[k] = { obsChanged: '2999-01-01T00:00:00.000Z', version: '0.0.1' }
     fs.writeFileSync(mp, JSON.stringify(marks))
+    await page.click('nav >> text=Installations')
     await page.click('button:has-text("Refresh")')
-    const o = card('Other')
+    const o = page.locator('section[aria-label^="Installation"]').first()
     await o.locator('text=/OBS Config Loader was updated \\(0\\.0\\.1 to /').waitFor({ timeout: 30000 })
     const t = await o.innerText()
     check('it names the loader update and says OBS itself did not change', /now reads .* differently/.test(t) && /OBS itself has not changed since/.test(t))
-    check('and does not claim OBS made changes', !/has \d+ changes? this preset does not have yet/.test(t))
+    check('and does not claim OBS made changes', !/You have \d+ changes? to add/.test(t))
     await page.screenshot({ path: OUT + '/p12-loader-refresh.png', fullPage: true })
   }
 

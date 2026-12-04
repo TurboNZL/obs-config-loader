@@ -48,7 +48,7 @@ export function PresetsPage({ installs, applyRepo, go, startWith, refreshInstall
     <Page
       wide icon="layers"
       title="Presets"
-      intro="A preset is a complete copy of your OBS setup, kept on this computer. Link it to an OBS to update it from there, back it up on GitHub, or export it to a file."
+      intro="A preset is a complete copy of your OBS setup, kept on this computer. Installations follow a preset (pick one on the Installations tab, where you add your changes to it); here you make, import, export and back up presets."
     >
       {git && !git.available && <GitMissing git={git} recheck={refreshGit} />}
       {notice && <Message tone={notice.tone}>{notice.text}</Message>}

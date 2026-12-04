@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react'
-import type { InstallInfo, RepoInfo } from '../../../electron/api'
-import { Card, Chip, Field, KIND_LABEL, Message, Page } from '../ui'
+import type { ChangeDetail, InstallInfo, RepoInfo } from '../../../electron/api'
+import { Card, Chip, Field, KIND_LABEL, KindPanel, Message, Page, plural } from '../ui'
 import { ConflictPanel } from '../components/ConflictPanel'
+import { ChangesPanel } from '../components/ChangesPanel'
+import { MergePanel } from '../components/MergePanel'
+import { Icon } from '../components/Icon'
+import { friendlyFile } from '../components/DiffView'
+import { applyPresetTo } from '../lib/applyPreset'
 
 export function InstallsPage({ installs, refresh, go }: {
   installs: InstallInfo[] | null
@@ -10,9 +15,11 @@ export function InstallsPage({ installs, refresh, go }: {
 }) {
   const [msg, setMsg] = useState<string | null>(null)
   const [presets, setPresets] = useState<RepoInfo[]>([])
+  const [tick, setTick] = useState(0)
   const loadPresets = () => window.obsLoader.repos.list().then(setPresets).catch(() => setPresets([]))
   useEffect(() => { void loadPresets() }, [])
   const changed = async () => { await refresh(); await loadPresets(); window.dispatchEvent(new Event('obscl:issues')) }
+  const reread = async () => { await window.obsLoader.app.refresh(); setTick((n) => n + 1); await changed() }
 
   const addPortable = async () => {
     const r = await window.obsLoader.installs.addPortable()
@@ -22,6 +29,7 @@ export function InstallsPage({ installs, refresh, go }: {
 
   return (
     <Page
+      wide
       title="Installations"
       intro="Every copy of OBS on this computer. Each one follows a preset: change things in OBS as usual, then press the button to add your work to its preset."
     >
@@ -32,10 +40,12 @@ export function InstallsPage({ installs, refresh, go }: {
           No OBS found in the usual places. Install OBS Studio, or add one that lives in its own folder below.
         </Message>
       )}
-      {installs?.map((i) => <InstallCard key={i.id} i={i} presets={presets} refresh={changed} go={go} />)}
+      <div className="grid gap-4 grid-cols-1 min-[820px]:grid-cols-2 min-[1500px]:grid-cols-3 items-stretch">
+        {installs?.map((i) => <InstallCard key={i.id} i={i} presets={presets} refresh={changed} go={go} tick={tick} />)}
+      </div>
       <div className="flex gap-2">
         <button className="btn px-3 py-1.5" onClick={addPortable}>Add OBS from a folder…</button>
-        <button className="btn btn-ghost px-3 py-1.5" onClick={() => void changed()}>Refresh</button>
+        <button className="btn btn-ghost px-3 py-1.5" onClick={() => void reread()}>Refresh</button>
       </div>
       {/* ways to get another OBS: compact, below the installations that are the everyday place */}
       <h2 className="text-sm font-semibold text-muted pt-2">More</h2>
@@ -48,10 +58,23 @@ export function InstallsPage({ installs, refresh, go }: {
 
 type Start = { phase: 'idle' } | { phase: 'starting' } | { phase: 'checking' } | { phase: 'own' } | { phase: 'notown' } | { phase: 'failed'; message: string; command?: string }
 
-function InstallCard({ i, presets, refresh, go }: { i: InstallInfo; presets: RepoInfo[]; refresh: () => Promise<void>; go: (t: 'import' | 'presets', installId?: string) => void }) {
+function InstallCard({ i, presets, refresh, go, tick }: { i: InstallInfo; presets: RepoInfo[]; refresh: () => Promise<void>; go: (t: 'import' | 'presets', installId?: string) => void; tick: number }) {
   const [adding, setAdding] = useState(false)
+  const [updating, setUpdating] = useState(false)
   const [added, setAdded] = useState<{ tone: 'good' | 'warn' | 'bad'; text: string } | null>(null)
   const [sorting, setSorting] = useState(false)
+  const [seeing, setSeeing] = useState(false)
+  const [choosing, setChoosing] = useState(false)
+  const [more, setMore] = useState(false)
+  // how this OBS stands against its preset: read when the tile is shown, never waited for by the button
+  const [live, setLive] = useState<{ changed: string[]; pending: string[]; unsynced: boolean; details: ChangeDetail[]; loader?: { files: string[]; from: string; to: string; obsChanged: string } } | null>(null)
+  const check = async () => {
+    if (!i.presetPath || !i.configExists) { setLive(null); return }
+    const r = await window.obsLoader.repos.live(i.presetPath, i.id, true)
+    setLive('error' in r ? null : { changed: r.changed, pending: r.pending ?? [], unsynced: r.unsynced === true, details: r.details ?? [], loader: r.loaderRefresh })
+  }
+  useEffect(() => { setLive(null); void check() }, [i.id, i.presetPath, i.configExists, tick]) // eslint-disable-line react-hooks/exhaustive-deps
+  const after = async () => { await refresh(); await check() }
   const addChanges = async () => {
     setAdding(true); setAdded(null)
     const r = await window.obsLoader.installs.addChanges(i.id)
@@ -59,7 +82,15 @@ function InstallCard({ i, presets, refresh, go }: { i: InstallInfo; presets: Rep
     if (!r.ok) setAdded({ tone: 'bad', text: r.error })
     else if (r.status === 'issue') setAdded({ tone: 'warn', text: `Added what could be added. ${r.issues} thing${r.issues === 1 ? '' : 's'} clash with the preset and need your answer (see the warning above).` })
     else setAdded({ tone: 'good', text: r.status === 'saved' ? `Added your changes to “${i.presetName}”.` : `“${i.presetName}” already has everything from this OBS.` })
-    await refresh()
+    await after()
+  }
+  const updateFromPreset = async () => {
+    if (!i.presetPath) return
+    setUpdating(true); setAdded(null)
+    const r = await applyPresetTo(i.presetPath, i.presetName ?? 'the preset', i.id, i.label)
+    setUpdating(false)
+    setAdded({ tone: r.tone, text: r.text })
+    await after()
   }
   const choosePreset = async (path: string) => {
     if (path) await window.obsLoader.repos.setInstall(path, i.id); else if (i.presetPath) await window.obsLoader.repos.unlink(i.presetPath, i.id)
@@ -85,24 +116,37 @@ function InstallCard({ i, presets, refresh, go }: { i: InstallInfo; presets: Rep
     setStart({ phase: 'notown' })
   }
 
+  const changes = live?.changed.length ?? 0, updates = live?.pending.length ?? 0
+  // name the scenes and sources themselves, not the file they are kept in
+  const ours = () => {
+    const out: string[] = []
+    for (const d of live?.details ?? []) { if (d.local) continue; if (d.items?.length) out.push(...d.items.map((x) => x.label)); else out.push(friendlyFile(d.file)) }
+    const n = [...new Set(out)]
+    return n.length > 3 ? `${n.slice(0, 3).join('; ')}; and ${n.length - 3} more` : n.join('; ')
+  }
+  const names = (files: string[]) => { const n = [...new Set(files.map(friendlyFile))]; return n.length > 3 ? `${n.slice(0, 3).join('; ')}; and ${n.length - 3} more` : n.join('; ') }
+  const status = !i.presetPath ? 'Not following a preset yet.'
+    : !i.configExists ? 'This OBS has never been opened, so it has no settings yet.'
+    : live === null ? 'Checking…'
+    : live.unsynced && changes > 0 ? `Never compared with “${i.presetName}” on this computer: they differ in ${plural(changes, 'place')}.`
+    : changes > 0 && updates > 0 ? `You have ${plural(changes, 'change')} to add (${ours() || names(live.changed)}), and “${i.presetName}” has ${plural(updates, 'update')} this OBS does not have yet.`
+    : changes > 0 ? `You have ${plural(changes, 'change')} to add: ${ours() || names(live.changed)}.`
+    : updates > 0 ? `“${i.presetName}” has ${plural(updates, 'update')} this OBS does not have yet: ${names(live.pending)}.`
+    : `Up to date with “${i.presetName}”.`
+
   return (
-    <Card
-      title={<span>{i.label}</span>}
-      right={<div className="flex gap-2 flex-wrap justify-end">
-        <Chip>{isInstance ? `second OBS · made from ${i.baseLabel ?? '?'}` : KIND_LABEL[i.kind] ?? i.kind}</Chip>
+    <section className="card p-4 space-y-3 min-w-0 h-full flex flex-col" aria-label={`Installation ${i.label}`}>
+      <div className="flex items-center gap-2">
+        <Icon name="monitor" size={18} className="text-muted shrink-0" />
+        <h2 className="bt-panel-title font-semibold min-w-0 truncate flex-1" title={i.label}>{i.label}</h2>
         {i.running && <Chip tone="warn">open now</Chip>}
+      </div>
+      <div className="flex gap-1.5 flex-wrap items-center text-xs text-muted">
+        <Chip>{isInstance ? `second OBS · made from ${i.baseLabel ?? '?'}` : KIND_LABEL[i.kind] ?? i.kind}</Chip>
         {!i.configExists && <Chip tone="warn">never opened</Chip>}
         {i.custom && !isInstance && <Chip>added by you</Chip>}
-      </div>}
-    >
-      <p className="mono text-muted">{i.configDir}</p>
-      {i.configExists && (
-        <p className="text-sm text-muted">
-          {i.collections.length} scene collection{i.collections.length === 1 ? '' : 's'}, {i.profiles.length} profile{i.profiles.length === 1 ? '' : 's'}
-          {i.collections.length > 0 && <>: {i.collections.slice(0, 4).join(', ')}{i.collections.length > 4 ? '…' : ''}</>}
-        </p>
-      )}
-      {isInstance && <p className="text-sm text-muted">Plugins you put in <span className="mono">{i.pluginDirs[0]}</span> only load in this OBS.</p>}
+        {i.configExists && <span>{plural(i.collections.length, 'scene collection')} · {plural(i.profiles.length, 'profile')}</span>}
+      </div>
 
       {start.phase === 'starting' && <p className="text-sm text-muted">Starting…</p>}
       {start.phase === 'checking' && <p className="text-sm text-muted">Started. Checking that it is using its own settings (about 30 seconds)…</p>}
@@ -121,38 +165,53 @@ function InstallCard({ i, presets, refresh, go }: { i: InstallInfo; presets: Rep
         </Message>
       )}
 
-      {/* the preset this OBS follows, and the one button */}
-      <div className="rounded-theme border border-line bg-raised/40 p-3 space-y-2">
-        {i.presetPath && (i.presetIssues ?? 0) > 0 && (
-          <Message tone="warn">
-            The linked preset has an issue: {i.presetIssues} thing{i.presetIssues === 1 ? '' : 's'} changed in two ways and need{i.presetIssues === 1 ? 's' : ''} your answer.
-            <div className="mt-1"><button className="btn btn-accent px-3 py-1" onClick={() => setSorting(true)}>Sort it out…</button></div>
-          </Message>
-        )}
-        <div className="flex gap-2 flex-wrap items-center">
-          <label className="text-sm">Preset for this OBS
-            <select className="input ml-2 px-2 py-1" aria-label={`Preset for ${i.label}`} value={i.presetPath ?? ''} onChange={(e) => void choosePreset(e.target.value)}>
-              <option value="">None yet</option>
-              {presets.map((p) => <option key={p.path} value={p.path}>{p.name}</option>)}
-            </select>
-          </label>
-          <button className="btn btn-accent px-3 py-1.5 ml-auto" disabled={adding || !i.presetPath || !i.configExists} onClick={() => void addChanges()}>{adding ? 'Adding…' : i.presetName ? `Add my changes to “${i.presetName}”` : 'Add my changes to the preset'}</button>
-        </div>
-        {!i.presetPath && <p className="text-xs text-muted">Pick a preset to follow, or make one from this OBS on the Presets tab.</p>}
-        {added && <Message tone={added.tone}>{added.text}</Message>}
-      </div>
-      {sorting && i.presetPath && <ConflictPanel presetPath={i.presetPath} presetName={i.presetName ?? 'Preset'} obsName={i.label} onClose={() => setSorting(false)} onDone={() => void refresh()} />}
+      {i.presetPath && (i.presetIssues ?? 0) > 0 && (
+        <Message tone="warn">
+          The linked preset has an issue: {i.presetIssues} thing{i.presetIssues === 1 ? '' : 's'} changed in two ways and need{i.presetIssues === 1 ? 's' : ''} your answer.
+          <div className="mt-1"><button className="btn btn-accent px-3 py-1" onClick={() => setSorting(true)}>Sort it out…</button></div>
+        </Message>
+      )}
 
-      {i.launch && <StartOptions id={i.id} />}
-      {!isInstance && <UpdateObs id={i.id} running={i.running} refresh={refresh} />}
-      <div className="flex gap-2 flex-wrap">
-        {i.launch && <button className="btn px-3 py-1.5" disabled={start.phase === 'starting' || start.phase === 'checking'} onClick={launch}>Start OBS</button>}
-        <button className="btn btn-accent px-3 py-1.5" onClick={() => go('import', i.id)}>Apply a preset here</button>
-        <button className="btn px-3 py-1.5" disabled={!i.configExists} onClick={() => go('presets', i.id)}>Make a preset from this…</button>
-        <button className="btn btn-ghost px-3 py-1.5" disabled={!i.configExists} onClick={() => window.obsLoader.installs.openFolder(i.id)}>Show its folder</button>
-        {isInstance && <button className="btn btn-ghost px-3 py-1.5" onClick={() => window.obsLoader.instances.openPlugins(i.id)}>Show plugins folder</button>}
-        {i.custom && <button className="btn btn-ghost px-3 py-1.5" onClick={() => setConfirmRemove(true)}>Remove from this list…</button>}
+      <label className="text-sm block">Follows this preset
+        <select className="input w-full mt-1 px-2 py-1.5" aria-label={`Preset for ${i.label}`} value={i.presetPath ?? ''} onChange={(e) => void choosePreset(e.target.value)}>
+          <option value="">None yet</option>
+          {presets.map((p) => <option key={p.path} value={p.path}>{p.name}</option>)}
+        </select>
+      </label>
+      <KindPanel kind="local" icon="drive" title="This OBS and its preset">
+        <p className="text-sm">{status}</p>
+        {live?.loader && changes === 0 && <p className="text-xs text-muted">OBS Config Loader was updated ({live.loader.from} to {live.loader.to}) and now reads {names(live.loader.files)} differently. OBS itself has not changed since {new Date(live.loader.obsChanged).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}, so this is the app, not an edit. “Add my changes” refreshes the preset.</p>}
+        {i.presetPath && (changes > 0 || updates > 0) && (
+          <button className="btn btn-ghost px-2 py-0.5 text-xs inline-flex items-center gap-1" onClick={() => setSeeing(true)}><Icon name="diff" size={13} /> See what changed</button>
+        )}
+      </KindPanel>
+      {!i.presetPath && <p className="text-xs text-muted">Pick a preset to follow, or make one from this OBS on the Presets tab.</p>}
+      {added && <Message tone={added.tone}>{added.text}</Message>}
+
+      <div className="mt-auto space-y-2">
+        <button className="btn btn-accent px-3 py-2 w-full" disabled={adding || !i.presetPath || !i.configExists} onClick={() => void addChanges()}>{adding ? 'Adding…' : i.presetName ? `Add my changes to “${i.presetName}”` : 'Add my changes to the preset'}</button>
+        <div className="flex gap-2 flex-wrap">
+          {updates > 0 && <button className="btn px-3 py-1.5 flex-1" disabled={updating || i.running} title={i.running ? 'Close OBS first' : undefined} onClick={() => void updateFromPreset()}>{updating ? 'Updating…' : `Update this OBS from “${i.presetName}”`}</button>}
+          {i.launch && <button className="btn px-3 py-1.5 flex-1" disabled={start.phase === 'starting' || start.phase === 'checking'} onClick={launch}>Start OBS</button>}
+          <button className="btn btn-ghost px-3 py-1.5" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Less' : 'More…'}</button>
+        </div>
       </div>
+
+      {more && (
+        <div className="space-y-2 border-t border-line pt-3">
+          <p className="mono text-xs text-muted break-all">{i.configDir}</p>
+          {isInstance && <p className="text-sm text-muted">Plugins you put in <span className="mono">{i.pluginDirs[0]}</span> only load in this OBS.</p>}
+          {i.launch && <StartOptions id={i.id} />}
+          {!isInstance && <UpdateObs id={i.id} running={i.running} refresh={refresh} />}
+          <div className="flex gap-2 flex-wrap">
+            <button className="btn px-3 py-1.5" onClick={() => go('import', i.id)}>Apply a preset here…</button>
+            <button className="btn px-3 py-1.5" disabled={!i.configExists} onClick={() => go('presets', i.id)}>Make a preset from this…</button>
+            <button className="btn btn-ghost px-3 py-1.5" disabled={!i.configExists} onClick={() => window.obsLoader.installs.openFolder(i.id)}>Show its folder</button>
+            {isInstance && <button className="btn btn-ghost px-3 py-1.5" onClick={() => window.obsLoader.instances.openPlugins(i.id)}>Show plugins folder</button>}
+            {i.custom && <button className="btn btn-ghost px-3 py-1.5" onClick={() => setConfirmRemove(true)}>Remove from this list…</button>}
+          </div>
+        </div>
+      )}
 
       {confirmRemove && (
         <Message tone="warn">
@@ -169,7 +228,10 @@ function InstallCard({ i, presets, refresh, go }: { i: InstallInfo; presets: Rep
           </div>
         </Message>
       )}
-    </Card>
+      {sorting && i.presetPath && <ConflictPanel presetPath={i.presetPath} presetName={i.presetName ?? 'Preset'} obsName={i.label} onClose={() => setSorting(false)} onDone={() => void after()} />}
+      {seeing && i.presetPath && <ChangesPanel presetPath={i.presetPath} presetName={i.presetName ?? 'Preset'} installId={i.id} installLabel={i.label} onClose={() => setSeeing(false)} onChoose={() => { setSeeing(false); setChoosing(true) }} />}
+      {choosing && i.presetPath && <MergePanel path={i.presetPath} installId={i.id} obsName={i.label} onClose={() => setChoosing(false)} onDone={(text, tone) => { setAdded({ tone, text }); void after() }} />}
+    </section>
   )
 }
 

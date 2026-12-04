@@ -178,7 +178,7 @@ describe('merging live edits with changes made in the repo', () => {
     const { dir, h, inst } = setup()
     await initRepo(dir)
     await captureLive({ host: h, install: inst, dir, name: 'Mine' })
-    edit(dir, (j) => { j.current_scene = 'AI renamed' })
+    edit(dir, (j) => { j.sources.push({ id: 'color_source', name: 'AI renamed', uuid: 'u-ai', settings: { color: 1 } }) })
     await commitAll(dir, 'AI tweak')
     // OBS still has the old state: nothing live to save, so nothing reverts the repo
     expect(await captureLive({ host: h, install: inst, dir, dryRun: true })).toEqual({ status: 'unchanged' })

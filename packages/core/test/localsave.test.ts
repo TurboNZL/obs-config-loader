@@ -76,7 +76,7 @@ describe('the local save: a preset keeps everything on this computer, git sees o
     expect(fs.existsSync(localMediaPath(dir, 'overlay', 'overlay.png'))).toBe(true)
   })
 
-  it('shows what changed, file by file with the lines, for a preview', async () => {
+  it('shows what changed in OBS’s own words (scenes and sources), never lines of a file', async () => {
     const { dir, h, inst, scene } = setup()
     await initRepo(dir)
     await captureLive({ host: h, install: inst, dir, name: 'Mine' })
@@ -87,9 +87,8 @@ describe('the local save: a preset keeps everything on this computer, git sees o
     if (dry.status !== 'changes') throw new Error('expected changes')
     const d = dry.details!.find((x) => x.file === 'collections/main.json')!
     expect(d).toMatchObject({ status: 'modified' })
-    expect(d.added).toBeGreaterThan(5)
-    expect(d.patch).toMatch(/^\+.*"Backdrop"/m)
-    expect(d.patch).toMatch(/^@@/)
+    expect(d.items).toEqual([{ key: 'u-bd', label: 'Source “Backdrop”', status: 'added' }])
+    expect('patch' in d).toBe(false)
   })
 })
 

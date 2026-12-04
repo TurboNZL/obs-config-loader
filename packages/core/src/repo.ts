@@ -17,6 +17,8 @@ import {
   localMediaLocations, localMediaPath, safeSegment, type LocalSettings, type SeenAsset,
 } from './local.js'
 import { mergeJson, sameJson, type MergeClash } from './jsonmerge.js'
+import { describeFile, sceneChanges, type ChangeItem } from './changes.js'
+export { sceneChanges, collectionChanges, type ChangeItem } from './changes.js'
 import { extractVariants, parseVariants, serializeVariants, variantsPathFor } from './variants.js'
 
 // ── git runner ───────────────────────────────────────────────────────────────
@@ -372,8 +374,7 @@ export interface CaptureOptions {
 
 /** One file that would change, for showing a preview. */
 /** One scene or source inside a scene collection that is different, or a setting inside a profile file. */
-export interface ChangeItem { key: string; label: string; status: 'added' | 'removed' | 'changed' }
-export interface ChangeDetail { file: string; status: 'added' | 'modified' | 'deleted'; added: number; removed: number; /** What is different, in OBS's own words (scenes and sources; settings), so nobody has to read lines. */ items?: ChangeItem[]; patch?: string; /** Only kept on this computer (not part of what is uploaded). */ local?: boolean }
+export interface ChangeDetail { file: string; status: 'added' | 'modified' | 'deleted'; added: number; removed: number; /** What is different, in OBS's own words (scenes and sources; settings), so nobody has to read lines. */ items?: ChangeItem[]; /** Settings of a profile file that differ, by name (never values). */ summary?: string; /** Only kept on this computer (not part of what is uploaded). */ local?: boolean }
 
 export type CaptureResult =
   | { status: 'unchanged' }
@@ -587,36 +588,33 @@ function writeLiveInto(o: CaptureOptions, target: string, excludeNow?: Manifest[
   return { secrets }
 }
 
-/** What changed, file by file, in the staged changes of a checkout. */
-/** The scenes and sources that differ between two versions of a scene collection, by name. */
-export function sceneChanges(before: any, after: any): ChangeItem[] {
-  const key = (x: any) => String(x.uuid ?? x.name)
-  const map = (j: any) => new Map<string, any>(((j?.sources ?? []) as any[]).map((x) => [key(x), x]))
-  const B = map(before), A = map(after)
-  const out: ChangeItem[] = []
-  const label = (x: any) => `${x.id === 'scene' ? 'Scene' : 'Source'} “${x.name}”`
-  for (const [k, a] of A) {
-    const b = B.get(k)
-    if (!b) out.push({ key: k, label: label(a), status: 'added' })
-    else if (!sameJson(a, b)) out.push({ key: k, label: label(a), status: 'changed' })
-  }
-  for (const [k, b] of B) if (!A.has(k)) out.push({ key: k, label: label(b), status: 'removed' })
-  // scenes first
-  return out.sort((x, y) => Number(y.label.startsWith('Scene')) - Number(x.label.startsWith('Scene')) || x.label.localeCompare(y.label))
-}
-
 /** Put the preset's version of some scenes/sources back into OBS's version of a scene collection (staged in the scratch checkout). */
 async function keepBackParts(wt: string, base: string, parts: Record<string, string[]>, git: GitRunner): Promise<void> {
   for (const [file, keys] of Object.entries(parts)) {
     if (!/^collections\/[^/]+\.json$/.test(file) || !keys.length) continue
+    const platforms = /\.platforms\.json$/.test(file)
     try {
       const live = JSON.parse(fs.readFileSync(nodePath.join(wt, file), 'utf8'))
       const shown = await git(['show', `${base}:${file}`], wt)
-      const old = shown.code === 0 ? JSON.parse(shown.stdout) : { sources: [] }
+      const old = shown.code === 0 ? JSON.parse(shown.stdout) : (platforms ? {} : { sources: [] })
+      if (platforms) {
+        // one system's version of one capture source
+        for (const k of keys) {
+          const m = k.match(/^p:(.*)\|([^|]+)$/); if (!m) continue
+          const was = old[m[1]]?.[m[2]]
+          live[m[1]] = live[m[1]] ?? {}
+          if (was === undefined) delete live[m[1]][m[2]]; else live[m[1]][m[2]] = was
+          if (!Object.keys(live[m[1]]).length) delete live[m[1]]
+        }
+        fs.writeFileSync(nodePath.join(wt, file), JSON.stringify(live, null, 2) + '\n')
+        await git(['add', '--', file], wt)
+        continue
+      }
       const key = (x: any) => String(x.uuid ?? x.name)
       const oldBy = new Map<string, any>(((old.sources ?? []) as any[]).map((x) => [key(x), x]))
       live.sources = live.sources ?? []
       for (const k of keys) {
+        if (k.startsWith('@')) { const top = k.slice(1); if (top in old) live[top] = old[top]; else delete live[top]; continue }
         const i = (live.sources as any[]).findIndex((x) => key(x) === k)
         const b = oldBy.get(k)
         if (b) { if (i >= 0) live.sources[i] = b; else live.sources.push(b) } else if (i >= 0) live.sources.splice(i, 1)
@@ -634,29 +632,32 @@ async function keepBackParts(wt: string, base: string, parts: Record<string, str
   }
 }
 
-async function describeStaged(wt: string, git: GitRunner): Promise<ChangeDetail[]> {
+/** What changed, file by file, in the staged changes of a checkout, in OBS's own words. `noise` marks files that only differ in what OBS rewrites by itself. */
+async function describeStaged(wt: string, git: GitRunner): Promise<(ChangeDetail & { noise?: boolean })[]> {
   const status = (await git(['diff', '--cached', '--name-status', '--no-renames'], wt)).stdout.split('\n').filter(Boolean)
   const num = new Map<string, [number, number]>()
   for (const l of (await git(['diff', '--cached', '--numstat', '--no-renames'], wt)).stdout.split('\n').filter(Boolean)) {
     const [a, r, ...f] = l.split('\t')
     num.set(f.join('\t'), [Number(a) || 0, Number(r) || 0])
   }
-  const out: ChangeDetail[] = []
+  const out: (ChangeDetail & { noise?: boolean })[] = []
   for (const l of status) {
     const [st, ...f] = l.split('\t')
     const file = f.join('\t')
     const [added, removed] = num.get(file) ?? [0, 0]
-    const d: ChangeDetail = { file, status: st === 'A' ? 'added' : st === 'D' ? 'deleted' : 'modified', added, removed }
-    if (out.length < 30 && added + removed > 0) {
-      const lines = (await git(['diff', '--cached', '--no-color', '-U2', '--no-renames', '--', file], wt)).stdout.split('\n')
-      const body = lines.slice(lines.findIndex((x) => x.startsWith('@@')))
-      d.patch = (body.length > 160 ? [...body.slice(0, 160), `… ${body.length - 160} more lines`] : body).join('\n')
-    }
-    if (/^collections\/[^/]+\.json$/.test(file) && st !== 'D') {
+    const d: ChangeDetail & { noise?: boolean } = { file, status: st === 'A' ? 'added' : st === 'D' ? 'deleted' : 'modified', added, removed }
+    if (st !== 'D') {
+      let before: string | undefined, after: string | undefined
       try {
-        const before = st === 'A' ? { sources: [] } : JSON.parse((await git(['show', `HEAD:${file}`], wt)).stdout)
-        d.items = sceneChanges(before, JSON.parse(fs.readFileSync(nodePath.join(wt, file), 'utf8')))
-      } catch { /* shown as a whole file */ }
+        after = fs.readFileSync(nodePath.join(wt, file), 'utf8')
+        if (st !== 'A') { const sh = await git(['show', `HEAD:${file}`], wt); before = sh.code === 0 ? sh.stdout : undefined }
+      } catch { /* binary or missing: shown as a whole file */ }
+      if (after !== undefined) {
+        const c = describeFile(file, st === 'A' ? undefined : before, after)
+        if (c.items) d.items = c.items
+        if (c.summary) d.summary = c.summary
+        if (c.noise && st === 'M') d.noise = true
+      }
     }
     out.push(d)
   }
@@ -749,21 +750,33 @@ export async function captureLive(o0: CaptureOptions): Promise<CaptureResult> {
       }
       const { secrets } = writeLiveInto(o, wt, excludeNow, uploadMedia)
       await git(['add', '-A'], wt)
+      // Parts the preset keeps its own version of stay different from OBS afterwards. So what OBS really holds is recorded first, as a commit
+      // of its own: it is what OBS "last matched", and the preset's kept parts then show up as updates OBS does not have yet.
+      const keeping = !!o.keepPresetFiles?.length || Object.keys(o.keepPresetParts ?? {}).length > 0
+      let obsOnly: string | undefined
+      if (keeping && !o.dryRun && (await git(['diff', '--cached', '--quiet'], wt)).code !== 0) {
+        const c = await git([...id, 'commit', '-q', '-m', `Live edits from ${o.install.label}`, ...(o.appVersion ? ['-m', `Saved-with: OBS Config Loader ${o.appVersion}`] : [])], wt)
+        if (c.code === 0) obsOnly = (await git(['rev-parse', 'HEAD'], wt)).stdout.trim()
+      }
       if (o.keepPresetParts) await keepBackParts(wt, base, o.keepPresetParts, git)
       if (o.keepPresetFiles?.length) await keepBack(wt, base, o.keepPresetFiles.filter((f) => f !== 'manifest.json'), git)
-      const files = (await git(['diff', '--cached', '--name-only'], wt)).stdout.split('\n').filter(Boolean).sort()
+      const files = (await git(['diff', '--cached', '--name-only', base], wt)).stdout.split('\n').filter(Boolean).sort()
       const local = localChanges(wt, secrets)
       // stopping the upload of a part is a commit of its own in the scratch checkout; it has to reach the preset too
       const stopped = skipped.length > 0 && (await git(['rev-parse', 'HEAD'], wt)).stdout.trim() !== base
       // This computer's own copies of the big files are housekeeping, refreshed with the next real save. They are never a reason
       // to tell anyone that OBS "has changes" (that made the preset ask for attention over a file nobody had edited).
       const shown = local.filter((f) => !f.startsWith('local/media/'))
-      if (o.dryRun ? !files.length && !shown.length : !files.length && !local.length && !stopped) return { status: 'unchanged' }
+      // files that differ only in what OBS rewrites by itself (a capture permission token) are nobody's change
+      const staged = o.dryRun && files.length ? await describeStaged(wt, git) : []
+      const noise = new Set(staged.filter((d) => d.noise).map((d) => d.file))
+      const real = files.filter((f) => !noise.has(f))
+      if (o.dryRun ? !real.length && !shown.length : !files.length && !local.length && !stopped) return { status: 'unchanged' }
       if (o.dryRun) {
         let details: ChangeDetail[] | undefined
-        if (o.withDiff) details = [...(await describeStaged(wt, git)), ...shown.map((f): ChangeDetail => ({ file: f, status: 'modified', added: 0, removed: 0, local: true }))]
+        if (o.withDiff) details = [...staged.filter((d) => !d.noise).map(({ noise: _n, ...d }) => d), ...shown.map((f): ChangeDetail => ({ file: f, status: 'modified', added: 0, removed: 0, local: true }))]
         const tree = (await git(['write-tree'], wt)).stdout.trim() || undefined
-        return { status: 'changes', ...(tree ? { tree } : {}), files: [...files, ...shown], ...(details ? { details } : {}), ...(shown.length ? { localChanges: shown } : {}), ...(unsynced ? { unsynced: true } : {}) }
+        return { status: 'changes', ...(tree ? { tree } : {}), files: [...real, ...shown], ...(details ? { details } : {}), ...(shown.length ? { localChanges: shown } : {}), ...(unsynced ? { unsynced: true } : {}) }
       }
       // An OBS this preset was never compared with has fewer things than a preset that other computers added to: saving from it would
       // delete those from the preset. That needs a clear yes, not a button press.
@@ -779,7 +792,7 @@ export async function captureLive(o0: CaptureOptions): Promise<CaptureResult> {
         const loc = finishLocal(secrets)
         return { status: 'committed', files: local, commit: (await git(['rev-parse', '--short', 'HEAD'], o.dir)).stdout.trim(), merged: false, ...loc }
       }
-      if (files.length) {
+      if (files.length && (await git(['diff', '--cached', '--quiet'], wt)).code !== 0) {
         const c = await git([...id, 'commit', '-m', `Live edits from ${o.install.label}`, ...(o.appVersion ? ['-m', `Saved-with: OBS Config Loader ${o.appVersion}`] : [])], wt)
         if (c.code !== 0) return { status: 'error', message: `git commit failed: ${c.stderr.trim() || c.stdout.trim()}` }
       }
@@ -800,7 +813,7 @@ export async function captureLive(o0: CaptureOptions): Promise<CaptureResult> {
           return { status: 'error', message: (m.stderr.trim() || m.stdout.trim()).split('\n').slice(-3).join('\n') }
         }
       }
-      await git(['update-ref', syncRef(o.install), live], o.dir)
+      await git(['update-ref', syncRef(o.install), obsOnly ?? live], o.dir)
       copyLocalOnly(wt, o.dir, skipped)
       const loc = finishLocal(secrets)
       return { status: 'committed', files: [...files, ...local], commit: (await git(['rev-parse', '--short', 'HEAD'], o.dir)).stdout.trim(), merged, ...loc }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { PresetIssue } from '../../../electron/api'
 import { Message } from '../ui'
 import { Icon } from './Icon'
@@ -28,7 +29,7 @@ export function ConflictPanel({ presetPath, presetName, obsName, onClose, onDone
     onDone(); onClose()
   }
 
-  return (
+  return createPortal(
     <div className="modal-backdrop z-50 flex items-center justify-center p-4 bg-black/50" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <div role="dialog" aria-label="Sort out what clashes" className="card w-full max-w-2xl max-h-full overflow-auto p-4 space-y-3">
         <div className="flex items-start gap-2">
@@ -62,6 +63,7 @@ export function ConflictPanel({ presetPath, presetName, obsName, onClose, onDone
           <button className="btn btn-accent px-3 py-1.5" disabled={busy || !issue?.clashes.length || open.length > 0} onClick={() => void resolve()}>{busy ? 'Saving…' : 'Keep these choices'}</button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }
