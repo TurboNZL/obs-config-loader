@@ -27,10 +27,12 @@ Each tile shows them in their own colour:
 - **As a file** (orange): the **export** button on the tile makes a setup file, or only the extras (see below).
 
 ## Installations and presets
-The **Installations** tab is where you spend your time. Each installation of OBS has a card with the preset it follows, a line saying where it stands (“You have 2 changes to add: Scene “Minecraft”; Source “Chat””, or “Up to date with “Stream””), and one button: **Add my changes to “Stream””. It puts your work into the preset straight away; it does not wait for anything and does not fail. If the preset has updates your OBS does not have yet (from GitHub, or from another installation), **Update this OBS from “Stream”** puts them in.
+The **Installations** tab is where you spend your time. Each installation of OBS has a card with a **Link to a preset…** button (it opens a list of presets to pick from), a line saying where it stands (“You have 2 changes to add: Scene “Minecraft”; Source “Chat””, or “Up to date with “Stream””), and one button: **Add my changes to “Stream””. It puts your work into the preset straight away; it does not wait for anything and does not fail. If the preset has updates your OBS does not have yet (from GitHub, or from another installation), **Update this OBS from “Stream”** puts them in.
 
 ## What changed
 **See what changed** opens a list in OBS's own words: which scene collections and profiles changed, and inside them which scenes, sources and settings (“Source “Webcam”: changed width, height”). Things OBS rewrites by itself, like a screen-capture permission, are not counted as changes. **Choose what to add, one by one…** lets you keep the preset's version of any scene or source.
+
+**See what changed** is also where you pick things one by one: press **Choose what to keep…** in the same window, choose OBS's or the preset's version of each, and **Back** returns to the list. **Manage…** on a card opens that installation's own settings in tabs (Preset, Starting, OBS version, Details). To get OBS itself, **Install OBS…** under the cards installs it with this computer's own tools (Flatpak, apt, dnf, snap or Homebrew; Windows downloads a portable copy) in one click.
 
 When the same scene or setting was changed two ways (on two computers), the rest still combines. Only that part needs an answer: the installation shows “The linked preset has an issue” and the Presets tab shows a number; **Sort it out…** shows both versions side by side.
 

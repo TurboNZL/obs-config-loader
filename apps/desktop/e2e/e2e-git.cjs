@@ -122,6 +122,7 @@ const openBackup = async (t) => { await t.locator('button:has-text("Back up onli
   check('GitHub repository exists and has the first save', git(bare, 'rev-list', '--count', 'main') === '1')
   check('shows what it is called on GitHub, always starting OBS-Config-', (await main.innerText()).includes('OBS-Config-Main-stream'))
   await main.locator('button[aria-label="Show details"]').click()
+  await page.locator('div[role="dialog"] [role="tab"]:has-text("Online backup")').click()
   check('shows its online address in the details', (await main.innerText()).includes('OBS-Config-Main-stream.git'))
   await main.locator('button[aria-label="Hide details"]').click()
   check('no stream key anywhere in the repository', (() => { try { git(path.join(docs, 'Main stream'), 'grep', '-q', 'SECRET'); return false } catch { return true } })())
@@ -330,6 +331,7 @@ const openBackup = async (t) => { await t.locator('button:has-text("Back up onli
   await mc.locator('text=GitHub is updated').waitFor()
   check('GitHub no longer has that scene collection', !git(evening, 'ls-tree', '-r', '--name-only', 'main').includes('collections/main.json'))
   check('but this computer still has it', fs.existsSync(path.join(local2, 'collections/main.json')))
+  await mc.locator('text=Not on GitHub:').waitFor()
   check('and the preset says it is only here', (await mc.innerText()).includes('Not on GitHub:') && (await mc.innerText()).includes('scene collection “Main”'))
   await app.close()
 

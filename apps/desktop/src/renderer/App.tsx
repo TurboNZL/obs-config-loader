@@ -46,8 +46,8 @@ export function App() {
   const [scripts, setScripts] = useState<ScriptTab[]>([])
   const [scriptTab, setScriptTab] = useState<string | null>(null)
   useEffect(() => window.obsLoader.script.onEvent(({ id, msg }) => setScripts((list) => list.map((t) => (t.id === id ? applyScriptEvent(t, msg) : t)))), [])
-  const openScript = async (presetPath: string, stepId: string, kind: string, preset: string) => {
-    const r = await window.obsLoader.script.start(presetPath, stepId, `${kind} ${preset}`)
+  const openScript = async (presetPath: string, stepId: string, kind: string, preset: string, installId?: string) => {
+    const r = await window.obsLoader.script.start(presetPath, stepId, `${kind} ${preset}`, installId)
     if (!r.ok) return r.error
     const key = r.id
     setScripts((l) => [...l, { key, id: r.id, kind, preset, screen: null, say: '', lines: [] }])

@@ -43,12 +43,12 @@ fs.writeFileSync(path.join(cfg, 'user.ini'), '[Basic]\nProfile=Main\nProfileDir=
   const made = await page.evaluate(([i, f]) => window.obsLoader.repos.create({ installId: i, name: 'E2E', folder: f, link: false }), [inst.id, folder])
   check('a preset was made from this OBS (not linked yet)', made.ok === true)
   await page.click('button:has-text("Refresh")')
-  const sel = page.locator('select[aria-label^="Preset for"]')
-  await sel.waitFor()
-  check('the OBS offers the preset, and says none is chosen yet', (await sel.inputValue()) === '' && (await page.locator('button:has-text("Add my changes")').isDisabled()))
+  const pickPreset = async (name) => { await page.locator('button[aria-label^="Link "][aria-label$=" to a preset"]').first().click(); const d = page.locator('div[role="dialog"][aria-label="Choose a preset"]'); await d.waitFor(); await (name === null ? d.locator('button:text-is("Unlink")') : d.locator(`button:has-text("${name}")`).first()).click(); await d.waitFor({ state: 'detached' }) }
+  await page.locator('button[aria-label^="Link "]').first().waitFor()
+  check('the OBS says no preset is linked yet and offers to link one', (await page.locator('text=No preset linked').count()) > 0 && (await page.locator('button:has-text("Add my changes")').isDisabled()))
 
   console.log('2. choose the preset: one button adds the work, with nothing to wait for')
-  await sel.selectOption({ label: 'E2E' })
+  await pickPreset('E2E')
   const add = page.locator('button:has-text("Add my changes to “E2E”")')
   await add.waitFor()
   await add.click()

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { AssetNeed, GithubState, InstallInfo, LogEntry, OnlineComparison, PresetOverview, RenamedFile, RepoInfo } from '../../../electron/api'
 import { Chip, Choice, Field, IconButton, Message, plural, size } from '../ui'
@@ -6,6 +6,7 @@ import { Icon } from './Icon'
 import { friendlyFile } from './DiffView'
 import { ExportPanel } from './ExportPanel'
 import { ConflictPanel } from './ConflictPanel'
+import { ManagerDialog } from './ManagerDialog'
 import { applyPresetTo } from '../lib/applyPreset'
 import themes from '../../../../../vendor/turbothemes/dist/themes.json'
 
@@ -13,7 +14,7 @@ const PALETTES = (themes as { palettes: { id: string; label: string; mode: strin
 import { StoragePanel } from './StoragePanel'
 import { Details, RenameOnline, type Msg } from './PresetDetails'
 import { OwnerPick } from './OwnerPick'
-import { SetupSteps } from './SetupSteps'
+import { SetupSteps, ControlTabButtons } from './SetupSteps'
 
 /** Clashes in words (“Scene “Minecraft” › Source “Game”: capture window”), without the name of the file they are in. */
 const clashWords = (c?: { where: string }[]) => (c ?? []).map((x) => x.where.replace(/^[^:]+\.json: /, ''))
@@ -39,7 +40,6 @@ export function PresetTile({ repo, installs, gh, refresh, patch, apply, go, noti
   const obsName = primary?.label ?? 'OBS'
   const [sorting, setSorting] = useState(false)
   const [resetAsk, setResetAsk] = useState(false)
-  const [applyTo, setApplyTo] = useState('')
   const [msg, setMsg] = useState<Msg | null>(null)
   const [log, setLog] = useState<LogEntry[] | null>(null)
   const [needs, setNeeds] = useState<AssetNeed[]>([])
@@ -50,10 +50,9 @@ export function PresetTile({ repo, installs, gh, refresh, patch, apply, go, noti
   const [priv, setPriv] = useState(true)
   const [org, setOrg] = useState('')
   const [open, setOpen] = useState(false)
+  const [tabsTick, setTabsTick] = useState(0)
+  const [managerTab, setManagerTab] = useState<string | undefined>()
   const [ghName, setGhName] = useState(repo.name.replace(/^obs-config-/i, ''))
-  const pane = useRef<HTMLDivElement>(null)
-  // scroll the popup's own content: scrollIntoView also moves the page and the popup with it (History & more pushed the popup out of the window)
-  const jump = (id: string) => { const box = pane.current; const el = document.getElementById(id); if (box && el) box.scrollTo({ top: el.offsetTop - 8, behavior: 'smooth' }) }
   const [exporting, setExporting] = useState(false)
   const online = !!repo.remoteUrl
   const resetToCloud = async () => {
@@ -164,7 +163,7 @@ export function PresetTile({ repo, installs, gh, refresh, patch, apply, go, noti
     if (r.ok) notify({ tone: r.tone, text: r.text + (!t.presetPath ? ` ${t.label} now follows it.` : '') }); else setMsg({ tone: r.tone, text: r.text })
     await refresh()
   }
-  const openManager = (section?: string) => { setOpen(true); if (section) setTimeout(() => jump(section), 60) }
+  const openManager = (tab?: string) => { setManagerTab(tab); setOpen(true) }
 
   const counts = ov ? [
     plural(ov.layouts.length, 'scene collection'), plural(ov.outputs.length, 'profile'),
@@ -189,12 +188,12 @@ export function PresetTile({ repo, installs, gh, refresh, patch, apply, go, noti
           </div>
         )}
         <IconButton icon="fileUp" kind="file" label="Export this preset to a file" active={exporting} onClick={() => setExporting(!exporting)} />
-        <IconButton icon="settings" label="Show details" onClick={() => setOpen(true)} />
+        <IconButton icon="settings" label="Show details" onClick={() => openManager()} />
       </div>
       <p className="text-xs text-muted">{counts.join(' · ')}</p>
       <div className="flex gap-1.5 flex-wrap items-center text-xs">
         {users.length > 0
-          ? <><span className="text-muted">Used by</span>{users.map((u) => <Chip key={u.id} icon="monitor">{u.label}</Chip>)}</>
+          ? <span className="inline-flex items-center gap-1 text-muted" title={users.map((u) => u.label).join(', ')}><Icon name="monitor" size={12} /> Used by {plural(users.length, 'installation')}</span>
           : <span className="text-muted">No OBS follows it yet.</span>}
         {(repo.issues ?? 0) > 0 && <button className="chip text-xs px-2 py-0.5 rounded-full bg-warn/20 font-semibold" onClick={() => setSorting(true)} aria-label={`${repo.issues} clash${repo.issues === 1 ? '' : 'es'} to sort out`}>({repo.issues}) Sort out</button>}
       </div>
@@ -202,6 +201,8 @@ export function PresetTile({ repo, installs, gh, refresh, patch, apply, go, noti
       {users.length === 0 && (
         <button className="btn px-3 py-1.5 w-full" disabled={busy || usable.length === 0} onClick={() => void applyNow()}>{busy ? 'Applying…' : 'Apply to OBS'}</button>
       )}
+
+      <ControlTabButtons key={tabsTick} presetPath={repo.path} />
 
       {msg && <Message tone={msg.tone}>{msg.text}</Message>}
 
@@ -211,7 +212,7 @@ export function PresetTile({ repo, installs, gh, refresh, patch, apply, go, noti
         <span className="text-sm flex-1 min-w-0">{ghLine}{online && repo.online && <> <button className="underline text-xs kind-text" disabled={!repo.online.url} onClick={() => repo.online?.url && window.obsLoader.app.openExternal(repo.online.url)}>{repo.online.name}</button></>}</span>
         {online
           ? <button className="btn btn-accent px-3 py-1" disabled={busy || !checked} onClick={() => void sync()}>{busy ? 'Syncing…' : 'Sync with GitHub'}</button>
-          : <button className="btn px-3 py-1" disabled={busy} onClick={() => openManager('m-online')}>Back up online…</button>}
+          : <button className="btn px-3 py-1" disabled={busy} onClick={() => openManager('online')}>Back up online…</button>}
       </div>
 
       {clash && (
@@ -262,24 +263,13 @@ export function PresetTile({ repo, installs, gh, refresh, patch, apply, go, noti
 
       {exporting && createPortal(<ExportPanel repo={repo} onDone={(m) => { setMsg(m) }} onClose={() => setExporting(false)} />, document.body)}
 
-      {open && createPortal(
-        <div className="modal-backdrop z-40 flex items-stretch justify-center p-4 bg-black/50" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setOpen(false) }}>
-        <div className="card w-full max-w-5xl flex flex-col min-h-0 overflow-hidden" role="dialog" aria-modal="true" aria-label={`Manage ${repo.name}`}>
-          <div className="flex items-center gap-2 px-4 py-3 border-b border-line">
-            <Icon name="layers" size={18} className="text-muted" />
-            <h2 className="font-semibold flex-1 truncate">Manage “{repo.name}”</h2>
-            <button className="btn btn-ghost px-2 py-1" aria-label="Hide details" onClick={() => setOpen(false)}><Icon name="x" size={14} /> Close</button>
-          </div>
-          <div className="flex min-h-0 flex-1">
-            <nav className="w-44 shrink-0 border-r border-line p-3 space-y-1 text-sm overflow-y-auto" aria-label="Sections">
-              {[['m-parts', 'Where parts are kept'], ['m-online', 'Online backup'], ['m-apply', 'Applying'], ['m-setup', 'Setup steps'], ['m-look', 'Picture & colours'], ['m-names', 'Names & parts'], ['m-more', 'History & more']].map(([id, label]) => (
-                <button key={id} className="bt-nav w-full text-left px-2 py-1.5" onClick={() => jump(id)}>{label}</button>
-              ))}
-            </nav>
-            <div ref={pane} className="relative flex-1 overflow-y-auto p-4 space-y-6">
-          <section id="m-parts">{ov && <StoragePanel repo={repo} ov={ov} changed={async () => { await loadOverview(); await refresh() }} />}</section>
-
-          <section id="m-online" className="space-y-3">{online ? <div className="space-y-2">
+      {open && (
+        <ManagerDialog
+          title={`Manage “${repo.name}”`} icon="layers" ariaLabel={`Manage ${repo.name}`} initial={managerTab} onClose={() => setOpen(false)}
+          tabs={[
+            { id: 'contents', label: 'Contents', icon: 'layers', content: <div className="space-y-6"><Details repo={repo} installId={linkedId} refresh={refresh} obsNote notify={notify} part="names" /><Details repo={repo} installId={linkedId} refresh={refresh} obsNote notify={notify} part="needs" /></div> },
+            { id: 'kept', label: 'Where parts are kept', icon: 'drive', content: <div className="space-y-6">{ov && <StoragePanel repo={repo} ov={ov} changed={async () => { await loadOverview(); await refresh() }} />}<Details repo={repo} installId={linkedId} refresh={refresh} obsNote notify={notify} part="location" /></div> },
+            { id: 'online', label: 'Online backup', icon: 'cloud', content: <div className="space-y-4">{online ? <div className="space-y-2">
             <h3 className="font-semibold text-sm flex items-center gap-2"><Icon name="cloud" size={14} /> Online backup</h3>
             <Choice checked disabled={busy} onChange={(on) => !on && toggleOnline(false)} title="Back up online (GitHub)" help="Every save is uploaded automatically, so a copy is always on GitHub." />
             {ov && ov.onlyHere.length > 0 && <p className="text-sm text-muted">Not on GitHub: {ov.onlyHere.join(', ')}.</p>}
@@ -342,27 +332,11 @@ export function PresetTile({ repo, installs, gh, refresh, patch, apply, go, noti
                 {editRemote && <button className="btn btn-ghost px-3" onClick={() => setEditRemote(false)}>Cancel</button>}
               </div>
             )}
-          </div></section>
-
-          <section id="m-apply" className="space-y-2">
-            <h3 className="font-semibold text-sm">Put this preset into an OBS</h3>
-            <p className="text-xs text-muted">An OBS that follows this preset takes its updates on the Installations tab. Here you can put the whole preset into any OBS right away, or go through it step by step first.</p>
-            <div className="flex gap-2 flex-wrap items-center">
-              <select className="input px-2 py-1.5" aria-label="Which OBS" value={applyTo || primary?.id || usable[0]?.id || ''} onChange={(e) => setApplyTo(e.target.value)}>
-                {usable.map((i) => <option key={i.id} value={i.id}>{i.label}</option>)}
-              </select>
-              <button className="btn px-3 py-1.5" disabled={busy || usable.length === 0} onClick={() => apply(repo.path, applyTo || primary?.id || usable[0]?.id)}>Review before applying…</button>
-              <button className="btn px-3 py-1.5" disabled={busy || usable.length === 0} onClick={async () => {
-                const id = applyTo || primary?.id || usable[0]?.id; const target = usable.find((i) => i.id === id); if (!target) return
-                setBusy(true); const r = await applyPresetTo(repo.path, repo.name, target.id, target.label); setBusy(false)
-                setOpen(false); notify({ tone: r.tone, text: r.text }); await refresh()
-              }}>Replace that OBS with this preset</button>
-            </div>
-            <p className="text-xs text-muted">“Replace” makes that OBS match the preset: what the OBS has that the preset lacks is lost, replaced files are backed up first.</p>
-          </section>
-
-          <section id="m-setup"><SetupSteps presetPath={repo.path} authoring /></section>
-          <section id="m-look" className="space-y-2">
+          </div></div> },
+            { id: 'apply', label: 'Apply to an OBS', icon: 'monitor', content: <section className="space-y-2"><h3 className="font-semibold text-sm">Apply to an OBS</h3><p className="text-sm text-muted">Look through what this preset would change in an OBS, choose which OBS, and answer anything it needs before it is put in. The “Apply to OBS” button on the tile skips this and applies everything.</p><button className="btn px-3 py-1.5" onClick={() => { setOpen(false); apply(repo.path) }}>Review before applying…</button></section> },
+            { id: 'translate', label: 'On other computers', icon: 'refresh', content: <Details repo={repo} installId={linkedId} refresh={refresh} obsNote notify={notify} part="translations" /> },
+            { id: 'tabs', label: 'Control tabs', icon: 'play', content: <SetupSteps presetPath={repo.path} authoring onChanged={() => setTabsTick((n) => n + 1)} /> },
+            { id: 'look', label: 'Picture & colours', icon: 'palette', content: <section className="space-y-2">
             <h3 className="font-semibold text-sm">Picture and colours</h3>
             <p className="text-xs text-muted">The picture is cut to a square and made one small size (128 × 128). It is kept inside the preset, so it goes to GitHub with it. The colours are only for how this preset looks on this computer.</p>
             <div className="flex gap-2 items-center flex-wrap">
@@ -376,26 +350,35 @@ export function PresetTile({ repo, installs, gh, refresh, patch, apply, go, noti
                 </select>
               </label>
             </div>
-          </section>
-          <section id="m-names"><Details repo={repo} installId={linkedId} refresh={refresh} obsNote notify={notify} /></section>
-          <section id="m-more" className="space-y-2"><div className="flex gap-2 flex-wrap">
-            <button className="btn btn-ghost px-3 py-1.5 inline-flex items-center gap-1.5" onClick={async () => setLog(log ? null : await window.obsLoader.repos.log(repo.path))}><Icon name="clock" size={14} /> {log ? 'Hide history' : 'History'}</button>
-            <button className="btn btn-ghost px-3 py-1.5 inline-flex items-center gap-1.5" onClick={() => window.obsLoader.repos.openFolder(repo.path)}><Icon name="folder" size={14} /> Open folder</button>
-            <button className="btn btn-ghost px-3 py-1.5 inline-flex items-center gap-1.5" onClick={async () => { await window.obsLoader.repos.remove(repo.path); await refresh() }}><Icon name="trash" size={14} /> Remove from list</button>
-          </div>
-          {log && (
-            <ul className="text-sm space-y-0.5">
-              {log.map((l) => <li key={l.hash} className="bt-row py-0.5"><span className="mono text-muted">{l.hash}</span> {l.subject} <span className="text-muted">· {new Date(l.date).toLocaleString()}</span></li>)}
-            </ul>
-          )}
-          </section>
-            </div>
-          </div>
-        </div>
-        </div>,
-        document.body
+</section> },
+            { id: 'history', label: 'History', icon: 'clock', content: <HistoryTab repo={repo} refresh={refresh} notify={notify} /> },
+          ]}
+        />
       )}
       {sorting && <ConflictPanel presetPath={repo.path} presetName={repo.name} obsName={obsName} onClose={() => setSorting(false)} onDone={() => { void refresh(); window.dispatchEvent(new Event('obscl:issues')) }} />}
     </section>
+  )
+}
+
+/** The History tab: every earlier save of the preset, who saves are by, and where the preset's folder is. */
+function HistoryTab({ repo, refresh, notify }: { repo: RepoInfo; refresh: () => Promise<void>; notify: (m: Msg) => void }) {
+  const [log, setLog] = useState<LogEntry[] | null>(null)
+  useEffect(() => { void window.obsLoader.repos.log(repo.path).then(setLog).catch(() => setLog([])) }, [repo.path, repo.status.commits])
+  return (
+    <div className="space-y-5">
+      <section className="space-y-1">
+        <h3 className="font-semibold text-sm flex items-center gap-2"><Icon name="clock" size={14} /> Earlier saves</h3>
+        {log === null ? <p className="text-sm text-muted">Reading…</p> : log.length === 0 ? <p className="text-sm text-muted">Nothing saved yet.</p> : (
+          <ul className="text-sm space-y-0.5">
+            {log.map((l) => <li key={l.hash} className="bt-row py-0.5"><span className="mono text-muted">{l.hash}</span> {l.subject} <span className="text-muted">· {new Date(l.date).toLocaleString()}</span></li>)}
+          </ul>
+        )}
+      </section>
+      <Details repo={repo} refresh={refresh} obsNote notify={notify} part="identity" />
+      <div className="flex gap-2 flex-wrap">
+        <button className="btn px-3 py-1.5 inline-flex items-center gap-1.5" onClick={() => window.obsLoader.repos.openFolder(repo.path)}><Icon name="folder" size={14} /> Open folder</button>
+        <button className="btn btn-ghost px-3 py-1.5 inline-flex items-center gap-1.5" onClick={async () => { await window.obsLoader.repos.remove(repo.path); await refresh() }}><Icon name="trash" size={14} /> Remove from list</button>
+      </div>
+    </div>
   )
 }

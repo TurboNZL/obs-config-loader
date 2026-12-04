@@ -8,7 +8,7 @@ import {
   pullRepo, pushRepo, readBundle, readBundleDir, realHost, redact, repoLog, repoNameFromUrl, repoStatus, setRemote, validateRemoteUrl,
   writeBundleDir, writeBundleZip, GithubError, defaultGit, type Bundle, type GitRunner, type ObsInstall,
   assetBundlePath, attachSecrets, commitAll, fetchRepo, githubRenameRepo, githubRepoName, parseGithubUrl, pendingForObs, locateExtracted, onlineComparison, publicRemoteUrl, useOnlineVersion, serializeManifest, SOURCE_PLATFORMS, WEBSOCKET_FILE, standInOptions, sourceName, availableOn, detectVersions, listNames, obsHasLayout, obsHasOutput, renameLayoutInObs, renameOutputInObs,
-  LAUNCH_FLAGS, launchArgs, COMPILE_TOGGLES, compileSteps, parseCustomFlags, findBuildProblems, freshFolder, findTailscale, tailscaleState, defaultRun, installCommand, serveCommands, installPortableObs, updatePlan, latestObsVersion, compareVersions, updatePortableObs, downloadFile, OBS_RELEASE_API, parseScriptLine, scriptReply, safeScriptUrl, renamePreset, renameSceneLayout, renameOutputSetting, removeSceneLayout, removeOutputSetting, removeLayoutFromObs, removeOutputFromObs, systemsSavedOn, renameSceneOrSource, renameSourceInObs, RenameError,
+  LAUNCH_FLAGS, launchArgs, COMPILE_TOGGLES, compileSteps, parseCustomFlags, findBuildProblems, freshFolder, findTailscale, tailscaleState, defaultRun, installCommand, serveCommands, installPortableObs, updatePlan, systemInstallOptions, latestObsVersion, compareVersions, updatePortableObs, downloadFile, OBS_RELEASE_API, parseScriptLine, scriptReply, safeScriptUrl, renamePreset, renameSceneLayout, renameOutputSetting, removeSceneLayout, removeOutputSetting, removeLayoutFromObs, removeOutputFromObs, systemsSavedOn, renameSceneOrSource, renameSourceInObs, RenameError,
   findRenamedAssets, missingFilesInObs, presetLastSaved, obsLastChanged, planSetup, setupSteps, findPython, runPlannedStep, resolveString, type PlannedStep, replacePathInObs, applyCloudSettings, applyExtras, buildPresetFile, extrasContent, keepBundleLocals, localMediaLocations, presetFiles, readExtras, stripSecrets, writeExtras, slug, MAX_UPLOAD_FILE,
   readLocalKeys, readLocalSettings, writeLocalKeys, writeLocalSettings, cloudSkippedPaths, writeExclude, LOCAL_DIR, EXTRAS_EXT, type LocalSettings,
   listPlatformSources, DEFAULT_PLATFORM_MAP, withIdentity, listAuthors, rewriteAuthor, discardNameChangeBackup, putFile, getFile, testStorage, objectKey, validateTarget, regionFromEndpoint, sha256OfFile, localMediaPath,
@@ -624,6 +624,26 @@ function registerIpc() {
       return { ok: true, root: r.root, version: r.version }
     } catch (err) { return { ok: false, error: errText(err) } }
   })
+  const onPath = (prog: string) => (process.env.PATH ?? '').split(path.delimiter).some((d) => { try { fs.accessSync(path.join(d, prog), fs.constants.X_OK); return true } catch { return false } })
+  handle('obs:systemOptions', () => systemInstallOptions(process.platform, onPath).map(({ id, label, explain }) => ({ id, label, explain })))
+  /** Install OBS with the system's own tool, streaming what it says; the new OBS shows up in the list by itself. */
+  handle('obs:systemInstall', async (e, optionId: string) => {
+    const opt = systemInstallOptions(process.platform, onPath).find((o) => o.id === optionId)
+    if (!opt) return { ok: false, error: 'That way of installing OBS is not available on this computer.' }
+    const say = (text: string) => { if (!e.sender.isDestroyed()) e.sender.send('obs:installProgress', { text }) }
+    for (const s of opt.steps) {
+      const code = await new Promise<number | null>((resolve) => {
+        const c = spawn(s.program, s.args, { stdio: ['ignore', 'pipe', 'pipe'] })
+        const feed = (b: Buffer) => b.toString('utf8').split(/\r?\n/).filter((l) => l.trim()).forEach((l) => say(l.slice(0, 200)))
+        c.stdout.on('data', feed); c.stderr.on('data', feed)
+        c.on('error', (err) => { say(`Could not start: ${err.message}`); resolve(null) })
+        c.on('close', (k) => resolve(k))
+      })
+      if (code !== 0) return { ok: false, error: 'The install did not finish. If your system asked for a password, it may have been cancelled. Nothing else was changed.' }
+    }
+    versionsCache.clear()
+    return { ok: true, message: 'OBS is installed. It is in the list now (press Refresh if it is not).' }
+  })
   handle('installs:remove', (_e, id: string) => {
     const s = loadSettings()
     s.customInstalls = s.customInstalls.filter((c) => c.id !== id)
@@ -1083,17 +1103,17 @@ function registerIpc() {
     for (const v of m.variables) if (v.kind === 'path') { const val = (chosen[v.name] || '').trim() || (v.default ? resolveString(v.default, r as never, host.platform) : ''); if (val) out[v.name] = val }
     return out
   }
-  const linkedObs = (p: string) => { const id = loadSettings().repos.find((r) => r.path === p)?.installId; let i: ObsInstall | undefined; try { i = id ? findInstall(id) : undefined } catch { i = undefined }; return i ? { kind: i.kind, configDir: i.configDir } : undefined }
-  const setupPlan = (p: string): (PlannedStep & { ranBefore: boolean; changedSince: boolean })[] => {
+  const linkedObs = (p: string, installId?: string) => { const id = installId ?? loadSettings().repos.find((r) => r.path === p)?.installId; let i: ObsInstall | undefined; try { i = id ? findInstall(id) : undefined } catch { i = undefined }; return i ? { kind: i.kind, configDir: i.configDir } : undefined }
+  const setupPlan = (p: string, installId?: string): (PlannedStep & { ranBefore: boolean; changedSince: boolean })[] => {
     const m = readBundleDir(p, { keepMissing: true }).manifest
     const ran = readRan()[m.id] ?? {}
-    return planSetup(m, { platform: host.platform, home: host.home, presetDir: p, folders: folderVars(m), python: pythonNow(), ...(linkedObs(p) ? { obs: linkedObs(p)! } : {}) }).map((s) => ({ ...s, ranBefore: !!s.fingerprint && ran[s.id] === s.fingerprint, changedSince: !!s.fingerprint && !!ran[s.id] && ran[s.id] !== s.fingerprint }))
+    return planSetup(m, { platform: host.platform, home: host.home, presetDir: p, folders: folderVars(m), python: pythonNow(), ...(linkedObs(p, installId) ? { obs: linkedObs(p, installId)! } : {}) }).map((s) => ({ ...s, ranBefore: !!s.fingerprint && ran[s.id] === s.fingerprint, changedSince: !!s.fingerprint && !!ran[s.id] && ran[s.id] !== s.fingerprint }))
   }
   const setupRuns = new Map<string, { lines: string[]; done: boolean; exitCode?: number | null; message?: string }>()
-  handle('setup:plan', (_e, p: string) => memoised(`setup|${p}`, 5_000, () => heavy(() => { const mm = readBundleDir(p, { keepMissing: true }).manifest; return { steps: setupPlan(p), name: mm.name, folders: Object.keys(folderVars(mm)) } })))
-  handle('setup:run', async (_e, p: string, stepId: string) => {
+  handle('setup:plan', (_e, p: string, installId?: string) => memoised(`setup|${p}|${installId ?? ''}`, 5_000, () => heavy(() => { const mm = readBundleDir(p, { keepMissing: true }).manifest; return { steps: setupPlan(p, installId), name: mm.name, folders: Object.keys(folderVars(mm)) } })))
+  handle('setup:run', async (_e, p: string, stepId: string, installId?: string) => {
     try {
-      const step = setupPlan(p).find((s) => s.id === stepId)
+      const step = setupPlan(p, installId).find((s) => s.id === stepId)
       if (!step) return { ok: false, error: 'That step is not in this preset any more.' }
       if (!step.command) return { ok: false, error: step.problem ?? 'This step cannot run here.' }
       const m = readBundleDir(p, { keepMissing: true }).manifest
@@ -1112,9 +1132,9 @@ function registerIpc() {
   })
   // ── scripts that draw their screens in a tab (docs/SCRIPT_UI.md) ──
   const scriptSessions = new Map<string, { child: ReturnType<typeof spawn>; sender: Electron.WebContents }>()
-  handle('script:start', async (e, p: string, stepId: string, label: string) => {
+  handle('script:start', async (e, p: string, stepId: string, label: string, installId?: string) => {
     try {
-      const step = setupPlan(p).find((s) => s.id === stepId)
+      const step = setupPlan(p, installId).find((s) => s.id === stepId)
       if (!step) return { ok: false, error: 'That step is not in this preset any more.' }
       if (!step.command) return { ok: false, error: step.problem ?? 'This step cannot run here.' }
       let { program, args } = step.command
@@ -1170,7 +1190,7 @@ function registerIpc() {
     if (!s) return { lines: [], done: true, exitCode: null, message: 'That run is not known any more.' }
     return { lines: s.lines.slice(from), done: s.done, exitCode: s.exitCode, message: s.message }
   })
-  handle('setup:add', async (_e, p: string, step: { title: string; why?: string; windows?: string; unix?: string; args?: string[]; open?: boolean; optional?: boolean }) => {
+  handle('setup:add', async (_e, p: string, step: { title: string; why?: string; windows?: string; unix?: string; args?: string[]; open?: boolean; tab?: string; optional?: boolean; pin?: boolean }) => {
     try {
       const id = slug(step.title).slice(0, 40) || 'step'
       const cmd = (program?: string) => (program && program.trim() ? { program: program.trim(), ...(step.args?.length ? { args: step.args } : {}) } : undefined)
@@ -1181,11 +1201,11 @@ function registerIpc() {
       const m = readBundleDir(p, { keepMissing: true }).manifest
       const existing = (m.setup?.steps ?? []) as { id?: string }[]
       let uid = id; for (let n = 2; existing.some((x) => x.id === uid); n++) uid = `${id}-${n}`
-      const entry = { id: uid, title: step.title.trim(), ...(step.why?.trim() ? { why: step.why.trim() } : {}), run, ...(step.open ? { mode: 'open' } : {}), ...(step.optional ? { optional: true } : {}) }
+      const entry = { id: uid, title: step.title.trim(), ...(step.why?.trim() ? { why: step.why.trim() } : {}), run, ...(step.tab?.trim() ? { mode: 'tab', tab: step.tab.trim().slice(0, 24) } : step.open ? { mode: 'open' } : {}), ...(step.optional ? { optional: true } : {}), ...(step.pin ? { pin: true } : {}) }
       if (!setupSteps({ setup: { steps: [entry] } } as never).length) return { ok: false, error: 'Give the step a name and the program it runs, for Windows, for Linux and Mac, or both.' }
       m.setup = { steps: [...existing, entry] }
       fs.writeFileSync(path.join(p, 'manifest.json'), serializeManifest(m))
-      await commitAll(p, `Added the setup step “${entry.title}”`, gitRunner(p))
+      await commitAll(p, `Added the control tab “${entry.title}”`, gitRunner(p))
       return { ok: true }
     } catch (e) { return { ok: false, error: errText(e) } }
   })
@@ -1198,7 +1218,19 @@ function registerIpc() {
       m.setup = { steps: steps.filter((x) => x.id !== stepId) }
       if (!m.setup.steps.length) delete (m as { setup?: unknown }).setup
       fs.writeFileSync(path.join(p, 'manifest.json'), serializeManifest(m))
-      await commitAll(p, `Removed the setup step “${gone.title ?? stepId}”`, gitRunner(p))
+      await commitAll(p, `Removed the control tab “${gone.title ?? stepId}”`, gitRunner(p))
+      return { ok: true }
+    } catch (e) { return { ok: false, error: errText(e) } }
+  })
+
+  handle('setup:setPin', async (_e, p: string, stepId: string, pin: boolean) => {
+    try {
+      const m = readBundleDir(p, { keepMissing: true }).manifest
+      const hit = ((m.setup?.steps ?? []) as { id?: string; title?: string; pin?: boolean }[]).find((x) => x.id === stepId)
+      if (!hit) return { ok: false, error: 'That control tab is not in this preset.' }
+      if (pin) hit.pin = true; else delete hit.pin
+      fs.writeFileSync(path.join(p, 'manifest.json'), serializeManifest(m))
+      await commitAll(p, `${pin ? 'Show' : 'Stop showing'} a button for “${hit.title ?? stepId}” on the cards`, gitRunner(p))
       return { ok: true }
     } catch (e) { return { ok: false, error: errText(e) } }
   })

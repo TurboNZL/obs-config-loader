@@ -15,7 +15,8 @@ After they apply the preset, a card called **Finish setting up** lists the steps
 Nothing runs by itself. A preset can come from anyone, so every step waits for a button press. If a step (or the file it runs) changes after the person last ran it, the app says so and asks again.
 
 ## Adding a step to your preset
-Open the preset on the **Presets** page, press the small arrow to show its details, then **Add a setup step…**
+Open the preset on the **Presets** page, open its manager (the gear on its tile), choose the **Control tabs** section, then **Add a control tab…**. Give it a tab name to have its screens drawn in a tab of the app, and tick **Show a button for it on the cards** to get an “Open …” button on the preset's tile and on every OBS that uses it.
+
 
 1. **Name of the step**, for example "Set up the voice switcher".
 2. **What it does**, one sentence.

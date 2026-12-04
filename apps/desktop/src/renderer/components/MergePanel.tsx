@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react'
-import { createPortal } from 'react-dom'
 import type { ChangeDetail } from '../../../electron/api'
 import { Message } from '../ui'
 import { friendlyFile } from './DiffView'
@@ -15,7 +14,7 @@ const FOLLOWS = (f: string) => f === 'manifest.json' || f === 'assets.lock.json'
  * Nothing is saved until the button at the bottom is pressed. What is left on the preset's side stays different from OBS afterwards, and the
  * tile says so ("the preset has updates OBS does not have yet"), so it can still be put into OBS later.
  */
-export function MergePanel({ path, installId, obsName, onClose, onDone }: { path: string; installId: string; obsName: string; onClose: () => void; onDone: (text: string, tone: 'good' | 'warn' | 'bad') => void }) {
+export function MergeBody({ path, installId, obsName, onBack, onClose, onDone }: { path: string; installId: string; obsName: string; onBack: () => void; onClose: () => void; onDone: (text: string, tone: 'good' | 'warn' | 'bad') => void }) {
   const [rows, setRows] = useState<ChangeDetail[] | null>(null)
   const [unsynced, setUnsynced] = useState(false)
   const [pick, setPick] = useState<Record<string, Side>>({})
@@ -58,13 +57,8 @@ export function MergePanel({ path, installId, obsName, onClose, onDone }: { path
 
   const label = (d: ChangeDetail) => d.status === 'added' ? `${obsName} has this; the preset does not` : d.status === 'deleted' ? `The preset has this; ${obsName} does not` : `Different in ${obsName} and in the preset`
 
-  return createPortal(
-    <div className="modal-backdrop z-50 flex items-center justify-center p-4 bg-black/50" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <div role="dialog" aria-label="Choose what to save, one by one" className="card w-full max-w-2xl max-h-full overflow-auto p-4 space-y-3">
-        <div className="flex items-start gap-2">
-          <h2 className="font-semibold flex-1">Choose what to save, one by one</h2>
-          <button className="btn btn-ghost px-2 py-0.5" aria-label="Close" onClick={onClose}><Icon name="x" size={14} /></button>
-        </div>
+  return (
+    <div className="space-y-3" aria-label="Choose what to keep">
         <p className="text-sm">For each difference, pick whose version the preset keeps. Nothing changes until you press the button at the bottom, and OBS itself is not touched.</p>
         {unsynced && <Message tone="warn">This preset and {obsName} were never compared on this computer, so they differ in many places. Things only the preset has are set to stay.</Message>}
         {err && <Message tone="bad">{err}</Message>}
@@ -107,11 +101,9 @@ export function MergePanel({ path, installId, obsName, onClose, onDone }: { path
           </>
         )}
         <div className="flex gap-2 justify-end">
-          <button className="btn px-3 py-1.5" onClick={onClose}>Cancel</button>
+          <button className="btn px-3 py-1.5" onClick={onBack}>Back</button>
           <button className="btn btn-accent px-3 py-1.5" disabled={busy || !rows?.length} onClick={() => void apply()}>{busy ? 'Saving…' : keep.length ? `Save OBS’s ${total - keep.length}, keep the preset’s ${keep.length}` : 'Save all into the preset'}</button>
         </div>
-      </div>
-    </div>,
-    document.body
+    </div>
   )
 }

@@ -42,7 +42,7 @@ export function SetupSteps({ presetPath, authoring, onChanged, title, card }: { 
   if (!steps.length && !authoring) return null
   const busy = !!run && !run.done
 
-  const Wrap = ({ children }: { children: React.ReactNode }) => (card ? <Card title={title ?? 'Setup steps'}>{children}</Card> : <div className="space-y-2"><h3 className="font-semibold text-sm">{title ?? 'Setup steps'}</h3>{children}</div>)
+  const Wrap = ({ children }: { children: React.ReactNode }) => (card ? <Card title={title ?? (authoring ? 'Control tabs' : 'Setup steps')}>{children}</Card> : <div className="space-y-2"><h3 className="font-semibold text-sm">{title ?? (authoring ? 'Control tabs' : 'Setup steps')}</h3>{children}</div>)
   return (
     <Wrap>
       {steps.length > 0 && <p className="text-xs text-muted">{authoring ? 'These run on whoever uses this preset, when they press the button. Nothing runs by itself, and nobody needs a terminal.' : 'This setup can finish the job for you. Nothing runs until you press a button, and you never need a terminal.'}</p>}
@@ -56,6 +56,7 @@ export function SetupSteps({ presetPath, authoring, onChanged, title, card }: { 
             {s.command
               ? <button className={'btn px-3 py-1 ' + (s.ranBefore ? '' : 'btn-accent')} disabled={busy} onClick={() => void start(s)}>{run?.id === s.id && busy ? 'Running…' : s.mode === 'open' || s.mode === 'tab' ? 'Open it' : s.ranBefore ? 'Run again' : 'Run'}</button>
               : null}
+            {authoring && s.mode === 'tab' && <label className="text-xs inline-flex items-center gap-1"><input type="checkbox" checked={s.pin} onChange={async (e) => { await window.obsLoader.setup.setPin(presetPath, s.id, e.target.checked); await load(); onChanged?.() }} /> Button on the cards</label>}
             {authoring && <button className="btn btn-ghost px-2 py-0.5 text-xs" onClick={async () => { await window.obsLoader.setup.remove(presetPath, s.id); await load(); onChanged?.() }}>Remove</button>}
           </div>
           {s.why && <p className="text-xs text-muted">{s.why}</p>}
@@ -86,7 +87,7 @@ export function SetupSteps({ presetPath, authoring, onChanged, title, card }: { 
       {error && <Message tone="bad">{error}</Message>}
       {authoring && (adding
         ? <AddStep presetPath={presetPath} folders={folders} onDone={async (added) => { setAdding(false); if (added) { await load(); onChanged?.() } }} />
-        : <button className="btn btn-ghost px-3 py-1 text-sm" onClick={() => setAdding(true)}>Add a setup step…</button>)}
+        : <button className="btn btn-ghost px-3 py-1 text-sm" onClick={() => setAdding(true)}>Add a control tab…</button>)}
     </Wrap>
   )
 }
@@ -97,29 +98,54 @@ function AddStep({ presetPath, folders, onDone }: { presetPath: string; folders:
   const [windows, setWindows] = useState('')
   const [unix, setUnix] = useState('')
   const [args, setArgs] = useState('')
+  const [tab, setTab] = useState('')
   const [open, setOpen] = useState(false)
   const [optional, setOptional] = useState(false)
+  const [pin, setPin] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const save = async () => {
-    const r = await window.obsLoader.setup.add(presetPath, { title, why, windows, unix, open, optional, args: args.split('\n').map((a) => a.trim()).filter(Boolean) })
+    const r = await window.obsLoader.setup.add(presetPath, { title, why, windows, unix, open, optional, pin: pin && !!tab.trim(), tab: tab.trim() || undefined, args: args.split('\n').map((a) => a.trim()).filter(Boolean) })
     if (!r.ok) setError(r.error); else onDone(true)
   }
   return (
     <div className="kind-panel kind-file p-3 space-y-2">
-      <p className="text-xs text-muted">A setup step runs a file that is part of this preset (for example the installer inside its script folder). Write where the file is with a folder name in double curly brackets, like <span className="mono">{'{{var:SCRIPT_FOLDER}}/install.bat'}</span>. Use <span className="mono">{'{{python}}'}</span> to run a Python file with whatever Python the person has, and <span className="mono">{'{{bundle}}'}</span> for this preset's own folder.</p>
+      <p className="text-xs text-muted">A control tab runs a file that is part of this preset (for example the installer inside its script folder). Write where the file is with a folder name in double curly brackets, like <span className="mono">{'{{var:SCRIPT_FOLDER}}/install.bat'}</span>. Use <span className="mono">{'{{python}}'}</span> to run a Python file with whatever Python the person has, and <span className="mono">{'{{bundle}}'}</span> for this preset's own folder.</p>
       <Field label="Name of the step"><input className="input w-full px-2 py-1.5" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Set up the voice switcher" /></Field>
       <Field label="What it does, in one sentence"><input className="input w-full px-2 py-1.5" value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Downloads what it needs and asks a few questions." /></Field>
+      <Field label="Show its screens in a tab of this app (name of the tab, optional)"><input className="input w-full px-2 py-1.5" value={tab} onChange={(e) => setTab(e.target.value)} placeholder="Manager" maxLength={24} /></Field>
       <Field label="What to run on Windows"><input className="input w-full px-2 py-1.5 mono" value={windows} onChange={(e) => setWindows(e.target.value)} placeholder="{{var:SCRIPT_FOLDER}}/install.bat" /></Field>
       <Field label="What to run on Linux and Mac"><input className="input w-full px-2 py-1.5 mono" value={unix} onChange={(e) => setUnix(e.target.value)} placeholder="{{var:SCRIPT_FOLDER}}/install.sh" /></Field>
       <Field label="Extra words to give it (optional, one per line)"><textarea className="input w-full px-2 py-1.5 mono" rows={2} value={args} onChange={(e) => setArgs(e.target.value)} /></Field>
       {folders.length > 0 && <p className="text-xs text-muted">Folders this preset knows: <span className="mono">{folders.join(', ')}</span></p>}
       <Choice checked={open} onChange={setOpen} title="It opens its own window" help="Start it and leave it running, instead of waiting for it to finish." />
       <Choice checked={optional} onChange={setOptional} title="Optional" />
+      <Choice checked={pin && !!tab.trim()} onChange={setPin} title="Show a button for it on the cards" help="On this preset's tile and on every installation that uses it. Needs a tab name above." />
       {error && <Message tone="bad">{error}</Message>}
       <div className="flex gap-2">
         <button className="btn btn-accent px-3 py-1" onClick={() => void save()}>Add it</button>
         <button className="btn btn-ghost px-3 py-1" onClick={() => onDone(false)}>Cancel</button>
       </div>
+    </div>
+  )
+}
+
+/** A button for each control tab the preset pinned to the cards, so it opens in one click from a card. */
+export function ControlTabButtons({ presetPath, installId }: { presetPath: string; installId?: string }) {
+  const [steps, setSteps] = useState<{ step: SetupStepInfo; name: string }[]>([])
+  const [error, setError] = useState<string | null>(null)
+  const tabs = useScriptTabs()
+  useEffect(() => {
+    let live = true
+    void window.obsLoader.setup.plan(presetPath, installId).then((r) => { if (live) setSteps(r.steps.filter((s) => s.mode === 'tab' && s.pin && s.command).map((step) => ({ step, name: r.name ?? '' }))) }).catch(() => { if (live) setSteps([]) })
+    return () => { live = false }
+  }, [presetPath, installId])
+  if (!steps.length) return null
+  return (
+    <div className="flex gap-2 flex-wrap">
+      {steps.map(({ step, name }) => (
+        <button key={step.id} className="btn px-3 py-1.5 flex-1" onClick={async () => { setError(null); const err = await tabs.open(presetPath, step.id, step.tab ?? step.title, name || step.title, installId); if (err) setError(err) }}>Open {step.tab ?? step.title}</button>
+      ))}
+      {error && <p className="text-xs text-bad w-full">{error}</p>}
     </div>
   )
 }
