@@ -6,7 +6,13 @@ const call = <T>(channel: string, ...args: unknown[]) => ipcRenderer.invoke(chan
 const api: Api = {
   platform: process.platform === 'win32' ? 'win32' : process.platform === 'darwin' ? 'darwin' : 'linux',
   homeDir: process.env.HOME ?? process.env.USERPROFILE ?? '',
+  conflicts: {
+    list: () => call('conflicts:list'),
+    get: (p) => call('conflicts:get', p),
+    resolve: (p, c) => call('conflicts:resolve', p, c),
+  },
   installs: {
+    addChanges: (id) => call('installs:addChanges', id),
     list: () => call('installs:list'),
     addPortable: () => call('installs:addPortable'),
     remove: (id) => call('installs:remove', id),
@@ -101,6 +107,7 @@ const api: Api = {
     check: (p) => call('repos:check', p),
     remove: (p) => call('repos:remove', p),
     setInstall: (p, i) => call('repos:setInstall', p, i),
+    unlink: (p, i) => call('repos:unlink', p, i),
     setRemote: (p, u) => call('repos:setRemote', p, u),
     publish: (p, n, priv, org, replace) => call('repos:publish', p, n, priv, org, replace),
     live: (p, i, d) => call('repos:live', p, i, d),
@@ -151,6 +158,9 @@ const api: Api = {
     setExclude: (p, e) => call('presets:setExclude', p, e),
     setOverrides: (p, o) => call('presets:setOverrides', p, o),
     move: (p, parent) => call('presets:move', p, parent),
+    setIcon: (p) => call('presets:setIcon', p),
+    removeIcon: (p) => call('presets:removeIcon', p),
+    setTheme: (p, t) => call('presets:setTheme', p, t),
     removePart: (r) => call('presets:removePart', r),
     rename: (r) => call('presets:rename', r),
     renameOnline: (p, n) => call('presets:renameOnline', p, n),

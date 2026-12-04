@@ -149,3 +149,26 @@ describe('choosing scene by scene', () => {
     expect(saved.sources.find((s: any) => s.name === 'Chat').settings.css).toBe('a{}')
   })
 })
+
+describe('answering a clash', () => {
+  it('reports it in words, and a later save with the answer finishes the merge with just that choice', async () => {
+    const { cfg, dir, h, inst } = setup()
+    await initRepo(dir)
+    await captureLive({ host: h, install: inst, dir, name: 'P' })
+    const setCss = (file: string, v: string) => {
+      const j = JSON.parse(fs.readFileSync(file, 'utf8')); j.sources.find((s: any) => s.name === 'Chat').settings.css = v
+      fs.writeFileSync(file, JSON.stringify(j, null, 4) + '\n')
+    }
+    setCss(nodePath.join(dir, 'collections/main.json'), 'from-preset')
+    await commitAll(dir, 'preset edit')
+    setCss(layoutFile(cfg, 'Main'), 'from-obs')
+    const r = await captureLive({ host: h, install: inst, dir })
+    expect(r.status).toBe('conflict')
+    const c = r.status === 'conflict' ? r.clashes![0] : undefined
+    expect(c?.id).toBeTruthy()
+    expect(c?.ours).toBe('from-preset'); expect(c?.theirs).toBe('from-obs')
+    const done = await captureLive({ host: h, install: inst, dir, resolutions: { [c!.id!]: 'theirs' } })
+    expect(done.status).toBe('committed')
+    expect(JSON.parse(fs.readFileSync(nodePath.join(dir, 'collections/main.json'), 'utf8')).sources.find((s: any) => s.name === 'Chat').settings.css).toBe('from-obs')
+  })
+})

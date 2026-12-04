@@ -246,8 +246,10 @@ fs.writeFileSync(path.join(cfg, 'plugin_manager/modules.json'), JSON.stringify([
   check('"move my existing presets too" moved them all', fs.existsSync(path.join(mine, 'Show/manifest.json')) && fs.existsSync(path.join(mine, 'Both/manifest.json')) && !fs.existsSync(path.join(defaultRoot, 'Show')))
   await page.click('nav >> text=Presets')
   await card('Show').waitFor()
-  check('and they are still listed and work', await card('Show').locator('button:text-is("Sync")').isEnabled())
+  check('and they are still listed and work', await card('Show').locator('button[aria-label="Export this preset to a file"]').isEnabled())
 
+  // an OBS follows ONE preset: making later presets from this OBS moved it along, so point it back at "Show" for the steps that use it
+  await page.evaluate(async () => { const l = await window.obsLoader.repos.list(); const i = (await window.obsLoader.installs.list()).find((x) => x.kind === 'flatpak'); const s = l.find((r) => r.name === 'Show'); if (s && i) await window.obsLoader.repos.setInstall(s.path, i.id) })
   console.log('10. applying a setup made on Windows: plugins that only exist on Linux never stop it, and each swapped source can be chosen')
   const wz = new JSZip()
   wz.file('manifest.json', JSON.stringify({ format: 'obs-config-bundle', version: 1, id: 'win-1', name: 'From Windows', source: { platform: 'win32' }, collections: [{ id: 'c', name: 'Win scenes', file: 'collections/c.json' }], profiles: [{ id: 'stream', name: 'Stream', dir: 'profiles/stream' }], activeProfile: 'stream', variables: [], assets: [],
@@ -391,6 +393,7 @@ fs.writeFileSync(path.join(cfg, 'plugin_manager/modules.json'), JSON.stringify([
     const { execFileSync } = require('child_process')
     for (const r of execFileSync('git', ['for-each-ref', '--format=%(refname)', 'refs/obs-config-loader/synced'], { cwd: gitDir, encoding: 'utf8' }).split('\n').filter(Boolean)) execFileSync('git', ['update-ref', '-d', r], { cwd: gitDir })
     // make this OBS differ from the preset, as a different computer's OBS would
+    await page.evaluate(async () => { const l = await window.obsLoader.repos.list(); const i = (await window.obsLoader.installs.list())[0]; const o = l.find((r) => r.name === 'Other'); if (o && i) await window.obsLoader.repos.setInstall(o.path, i.id) })
     fs.rmSync(path.join(cfg, 'basic/scenes/Gameplay.json')) // a layout the preset has and this OBS does not (saved on another computer)
     await page.click('nav >> text=Home'); await page.click('nav >> text=Presets')
     const o = card('Other')

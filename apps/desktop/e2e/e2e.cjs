@@ -54,13 +54,13 @@ const bundlePath = path.join(root, 'test.obsbundle')
 
   // Add the portable install
   await app.evaluate(({ dialog }, p) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [p] }) }, portable)
-  await page.click('nav >> text=OBS on this computer')
+  await page.click('nav >> text=Installations')
   await page.click('text=Add OBS from a folder')
   await page.waitForSelector('text=added by you')
   await page.screenshot({ path: OUT + '/4-installs-portable.png' })
 
   // Import into the portable one
-  await page.click('section.card:has-text("added by you") >> text=Apply a setup here')
+  await page.click('section.card:has-text("added by you") >> text=Apply a preset here')
   await app.evaluate(({ dialog }, p) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [p] }) }, bundlePath)
   await page.click('button:has-text("Choose a file")')
   await page.waitForSelector('text=Your stream keys')

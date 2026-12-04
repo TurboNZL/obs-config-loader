@@ -138,9 +138,9 @@ export function HomePage({ installs, go }: { installs: InstallInfo[] | null; go:
         </div>
       )}
 
-      <Card title={<span className="inline-flex items-center gap-2"><Icon name="monitor" /> OBS on this computer</span>} right={<button className="btn btn-ghost px-2 py-1 text-sm" onClick={() => go('installs')}>Manage…</button>}>
+      <Card title={<span className="inline-flex items-center gap-2"><Icon name="monitor" /> Installations</span>} right={<button className="btn btn-ghost px-2 py-1 text-sm" onClick={() => go('installs')}>Manage…</button>}>
         {installs === null && <p className="text-sm text-muted">Looking for OBS…</p>}
-        {installs && found.length === 0 && <Message tone="warn">No OBS found yet. Install OBS Studio, or tell this app where yours is under “OBS on this computer”.</Message>}
+        {installs && found.length === 0 && <Message tone="warn">No OBS found yet. Install OBS Studio, or tell this app where yours is under “Installations”.</Message>}
         {found.length > 0 && (
           <ul className="space-y-1">
             {found.map((i) => (

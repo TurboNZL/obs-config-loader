@@ -258,7 +258,7 @@ export function ImportPage({ installs, preselect, openPath, refresh, onBack }: {
               <select className="input w-full px-2 py-1.5" value={installId} onChange={(e) => setInstallId(e.target.value)} aria-label="Which OBS">
                 {usable.map((i) => <option key={i.id} value={i.id}>{i.label} ({KIND_LABEL[i.kind] ?? i.kind})</option>)}
               </select>
-            ) : install ? <p className="text-sm"><strong>{install.label}</strong> <span className="text-muted">({KIND_LABEL[install.kind] ?? install.kind})</span></p> : <Message tone="warn">No OBS found. Add one under “OBS on this computer”.</Message>}
+            ) : install ? <p className="text-sm"><strong>{install.label}</strong> <span className="text-muted">({KIND_LABEL[install.kind] ?? install.kind})</span></p> : <Message tone="warn">No OBS found. Add one under “Installations”.</Message>}
             {window.obsLoader.platform === 'win32' && (
               <div className="flex items-center gap-2 flex-wrap">
                 <button className="btn px-3 py-1.5" disabled={busy || fetching} onClick={async () => {

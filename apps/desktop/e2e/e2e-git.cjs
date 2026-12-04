@@ -74,7 +74,7 @@ const launch = async (extraEnv = {}) => {
   await page.click('nav >> text=Presets')
   return { app, page }
 }
-const reopen = async (page) => { await page.click('nav >> text=OBS on this computer'); await page.click('nav >> text=Presets') }
+const reopen = async (page) => { await page.click('nav >> text=Installations'); await page.click('nav >> text=Presets') }
 
 ;(async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r))
@@ -232,6 +232,8 @@ const reopen = async (page) => { await page.click('nav >> text=OBS on this compu
   const op2 = path.join(other, 'collections/main.json')
   git(other, 'pull', '-q', '--no-rebase'); let o2 = JSON.parse(fs.readFileSync(op2, 'utf8')); o2.current_scene = 'NEWER ONLINE'; fs.writeFileSync(op2, JSON.stringify(o2, null, 4) + '\n')
   git(other, 'commit', '-qam', 'newer'); git(other, 'push', '-q')
+  // an OBS follows ONE preset; other presets made from it may have taken it over: point it back at this one
+  await page.evaluate(async () => { const l = await window.obsLoader.repos.list(); const i = (await window.obsLoader.installs.list())[0]; const m = l.find((r) => r.name === 'Main stream'); if (m && i) await window.obsLoader.repos.setInstall(m.path, i.id) })
   await reopen(page)
   await main.locator('text=GitHub has 1 newer change').waitFor()
   check('a preset that is behind says so, by asking GitHub', true)

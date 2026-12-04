@@ -31,7 +31,7 @@ const withKeys = path.join(root, 'with-keys.obsbundle'), noKeys = path.join(root
   globalThis.__page = page
   page.on('pageerror', (e) => console.log('[pageerror]', e.message))
   await page.setViewportSize({ width: 1100, height: 1000 })
-  await page.waitForSelector('h1:has-text("Home")')
+  await page.waitForSelector('h1:has-text("Installations")')
   await page.screenshot({ path: OUT + '/f0-home.png', fullPage: true })
   const saveTo = (p) => app.evaluate(({ dialog }, f) => { dialog.showSaveDialog = async (o) => { globalThis.__save = o; return { canceled: false, filePath: f } } }, p)
   const lastSave = () => app.evaluate(() => globalThis.__save)
@@ -75,7 +75,7 @@ const withKeys = path.join(root, 'with-keys.obsbundle'), noKeys = path.join(root
 
   console.log('3. import the file WITH keys: it becomes a preset, the keys stay inside it, and applying uses them without typing')
   await app.evaluate(({ dialog }, p) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [p] }) }, target)
-  await page.click('nav >> text=OBS on this computer')
+  await page.click('nav >> text=Installations')
   await page.click('button:has-text("Add OBS from a folder")')
   await page.waitForSelector('text=added by you')
   await page.click('nav >> text=Presets')

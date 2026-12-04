@@ -177,7 +177,7 @@ export type PullResult =
  * different scenes/sources/settings on the two sides combine, and only the same setting changed two ways is left. When nothing is left the merge
  * is finished here; otherwise it is NOT touched (the caller aborts) and the remaining clashes are returned in words.
  */
-async function settleJsonConflicts(dir: string, git: GitRunner, id: string[], soft: 'ours' | 'theirs'): Promise<{ done: true } | { done: false; files: string[]; clashes: MergeClash[] }> {
+async function settleJsonConflicts(dir: string, git: GitRunner, id: string[], soft: 'ours' | 'theirs', resolutions?: Record<string, 'ours' | 'theirs'>): Promise<{ done: true } | { done: false; files: string[]; clashes: MergeClash[] }> {
   const unmerged = (await git(['diff', '--name-only', '--diff-filter=U'], dir)).stdout.split('\n').filter(Boolean)
   const clashes: MergeClash[] = []
   const left: string[] = []
@@ -188,8 +188,8 @@ async function settleJsonConflicts(dir: string, git: GitRunner, id: string[], so
     if (!f.endsWith('.json') || a === undefined || t === undefined) { left.push(f); continue }
     let pa: unknown, pt: unknown, pb: unknown
     try { pa = JSON.parse(a); pt = JSON.parse(t); pb = b === undefined ? {} : JSON.parse(b) } catch { left.push(f); continue }
-    const m = mergeJson(pb, pa, pt, { soft })
-    if (m.clashes.length) { left.push(f); clashes.push(...m.clashes.map((c) => ({ ...c, where: `${f}: ${c.where}` }))); continue }
+    const m = mergeJson(pb, pa, pt, { soft, decide: (c) => resolutions?.[`${f}::${c.path.join('/')}`] })
+    if (m.clashes.length) { left.push(f); clashes.push(...m.clashes.map((c) => ({ ...c, file: f, id: `${f}::${c.path.join('/')}`, where: `${f}: ${c.where}` }))); continue }
     settled.push({ file: f, text: JSON.stringify(m.value, null, 4) + '\n' })
   }
   if (left.length) return { done: false, files: left, clashes }
@@ -359,6 +359,8 @@ export interface CaptureOptions {
   keepPresetFiles?: string[]
   /** Finer than `keepPresetFiles`: inside a scene collection, keep the preset's version of just these scenes / sources (by `ChangeItem.key`). */
   keepPresetParts?: Record<string, string[]>
+  /** Answers to clashes found before (`MergeClash.id` -> whose version): `ours` = the preset's, `theirs` = OBS's. */
+  resolutions?: Record<string, 'ours' | 'theirs'>
   /** The person has seen what saving from a never-compared OBS would remove from the preset, and said yes. */
   confirmRemoval?: boolean
   /** Also keep this computer's own part of the preset up to date (stream keys, copies of big files, parts not uploaded). Default yes. */
@@ -443,7 +445,7 @@ export async function pendingForObs(dir: string, install: ObsInstall, git: GitRu
   const skipped = cloudSkippedPaths(readLocalSettings(dir).cloud?.skip)
   const out: string[] = []
   for (const f of r.stdout.split('\n').filter(Boolean)) {
-    if (f === SHARED_SETTINGS || isSkipped(f, skipped)) continue
+    if (f === SHARED_SETTINGS || f === PRESET_ICON || isSkipped(f, skipped)) continue
     if (f === 'assets.lock.json') continue // a list of files; changes OBS itself does not get from applying
     // one file holds every system's version of a source or an encoder: another system's change does nothing to this OBS
     if (/(^|\/)([^/]+\.)?platforms\.json$/.test(f)) {
@@ -462,6 +464,21 @@ export async function pendingForObs(dir: string, install: ObsInstall, git: GitRu
     out.push(f)
   }
   return out
+}
+
+/** The preset's picture, kept in the preset itself (so it travels to GitHub), always the same small size. */
+export const PRESET_ICON = 'preset-icon.png'
+
+/** Commit one file that belongs to the preset and not to any OBS (its icon): what OBS last matched moves along, so OBS still counts as matching. */
+export async function commitPresetFile(dir: string, file: string, message: string, git: GitRunner = defaultGit): Promise<boolean> {
+  const from = await revParse(dir, 'HEAD', git)
+  await git(['add', '-f', '--', file], dir)
+  if ((await git(['diff', '--cached', '--quiet'], dir)).code === 0) return false
+  const id = await identity(dir, git)
+  const r = await git([...id, 'commit', '-m', message], dir)
+  if (r.code !== 0) throw new Error(`git commit failed: ${r.stderr.trim() || r.stdout.trim()}`)
+  await moveSyncRefs(dir, from, git)
+  return true
 }
 
 /** A commit that only changed how the preset is stored: what OBS last matched moves along with it, so OBS still counts as matching. */
@@ -776,7 +793,7 @@ export async function captureLive(o0: CaptureOptions): Promise<CaptureResult> {
       if (m.code !== 0) {
         const conflicts = (await git(['diff', '--name-only', '--diff-filter=U'], o.dir)).stdout.split('\n').filter(Boolean)
         // scenes and settings that only one side changed combine by themselves; only the same setting changed two ways is a real clash
-        const settled = conflicts.length ? await settleJsonConflicts(o.dir, git, id, 'theirs') : { done: false as const, files: [], clashes: [] }
+        const settled = conflicts.length ? await settleJsonConflicts(o.dir, git, id, 'theirs', o.resolutions) : { done: false as const, files: [], clashes: [] }
         if (!settled.done) {
           await git(['merge', '--abort'], o.dir)
           if (conflicts.length) return { status: 'conflict', conflicts: settled.files, clashes: settled.clashes }

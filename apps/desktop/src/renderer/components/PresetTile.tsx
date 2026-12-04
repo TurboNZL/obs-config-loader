@@ -6,6 +6,10 @@ import { Icon } from './Icon'
 import { DiffView, friendlyFile } from './DiffView'
 import { ExportPanel } from './ExportPanel'
 import { MergePanel } from './MergePanel'
+import { ConflictPanel } from './ConflictPanel'
+import themes from '../../../../../vendor/turbothemes/dist/themes.json'
+
+const PALETTES = (themes as { palettes: { id: string; label: string; mode: string }[] }).palettes
 import { StoragePanel } from './StoragePanel'
 import { Details, RenameOnline, type Msg } from './PresetDetails'
 import { OwnerPick } from './OwnerPick'
@@ -36,6 +40,7 @@ export function PresetTile({ repo, installs, gh, refresh, patch, apply, go, noti
   const [pending, setPending] = useState<string[] | null>(null)
   const [showDiff, setShowDiff] = useState(false)
   const [merging, setMerging] = useState(false)
+  const [sorting, setSorting] = useState(false)
   const [resetAsk, setResetAsk] = useState(false)
   const resetToCloud = async () => {
     setBusy(true); setMsg(null)
@@ -275,10 +280,10 @@ export function PresetTile({ repo, installs, gh, refresh, patch, apply, go, noti
   ] : []
 
   return (
-    <section className={'card p-4 space-y-3 min-w-0 h-full ' + (wide ? 'col-span-full' : '')} aria-label={`Preset ${repo.name}`}>
+    <section data-theme={repo.theme || undefined} className={'card p-4 space-y-3 min-w-0 h-full ' + (wide ? 'col-span-full' : '')} aria-label={`Preset ${repo.name}`}>
       {/* header: name, then the link and export buttons */}
       <div className="flex items-center gap-2">
-        <Icon name="layers" size={18} className="text-muted" />
+        {repo.icon ? <img src={repo.icon} alt="" width={28} height={28} className="rounded-theme shrink-0" /> : <Icon name="layers" size={18} className="text-muted" />}
         {renaming ? (
           <form className="flex-1 min-w-0 flex gap-1.5" onSubmit={(e) => { e.preventDefault(); void renameHere() }}>
             <input className="input flex-1 min-w-0 px-2 py-1" autoFocus value={newName} onChange={(e) => setNewName(e.target.value)} aria-label="New name for this preset" onKeyDown={(e) => e.key === 'Escape' && setRenaming(false)} />
@@ -299,7 +304,8 @@ export function PresetTile({ repo, installs, gh, refresh, patch, apply, go, noti
         <IconButton icon="settings" label="Show details" onClick={() => setOpen(true)} />
       </div>
       <div className="flex gap-1.5 flex-wrap items-center text-xs text-muted">
-        {linkedId || repo.installId ? <Chip icon="link">linked to {obsName}</Chip> : <Chip icon="unlink">not linked to an OBS</Chip>}
+        {linkedId || repo.installId ? <Chip icon="link">linked to {obsName}{(repo.installIds?.length ?? 0) > 1 ? ` and ${(repo.installIds!.length - 1)} more` : ''}</Chip> : <Chip icon="unlink">not linked to an OBS</Chip>}
+        {(repo.issues ?? 0) > 0 && <button className="chip text-xs px-2 py-0.5 rounded-full bg-warn/20 font-semibold" onClick={() => setSorting(true)} aria-label={`${repo.issues} clash${repo.issues === 1 ? '' : 'es'} to sort out`}>({repo.issues}) Sort out</button>}
         {counts.map((c) => <span key={c}>{c}</span>)}
       </div>
 
@@ -486,7 +492,7 @@ export function PresetTile({ repo, installs, gh, refresh, patch, apply, go, noti
           </div>
           <div className="flex min-h-0 flex-1">
             <nav className="w-44 shrink-0 border-r border-line p-3 space-y-1 text-sm overflow-y-auto" aria-label="Sections">
-              {[['m-parts', 'Where parts are kept'], ['m-online', 'Online backup'], ['m-apply', 'Applying'], ['m-setup', 'Setup steps'], ['m-names', 'Names & parts'], ['m-more', 'History & more']].map(([id, label]) => (
+              {[['m-parts', 'Where parts are kept'], ['m-online', 'Online backup'], ['m-apply', 'Applying'], ['m-setup', 'Setup steps'], ['m-look', 'Picture & colours'], ['m-names', 'Names & parts'], ['m-more', 'History & more']].map(([id, label]) => (
                 <button key={id} className="bt-nav w-full text-left px-2 py-1.5" onClick={() => jump(id)}>{label}</button>
               ))}
             </nav>
@@ -541,6 +547,21 @@ export function PresetTile({ repo, installs, gh, refresh, patch, apply, go, noti
           </section>
 
           <section id="m-setup"><SetupSteps presetPath={repo.path} authoring /></section>
+          <section id="m-look" className="space-y-2">
+            <h3 className="font-semibold text-sm">Picture and colours</h3>
+            <p className="text-xs text-muted">The picture is cut to a square and made one small size (128 × 128). It is kept inside the preset, so it goes to GitHub with it. The colours are only for how this preset looks on this computer.</p>
+            <div className="flex gap-2 items-center flex-wrap">
+              {repo.icon && <img src={repo.icon} alt="Preset picture" width={48} height={48} className="rounded-theme" />}
+              <button className="btn px-3 py-1.5" disabled={busy} onClick={async () => { const r = await window.obsLoader.presets.setIcon(repo.path); if (!r.ok) setMsg({ tone: 'bad', text: r.error }); else if (!r.cancelled) await refresh() }}>{repo.icon ? 'Change picture…' : 'Choose a picture…'}</button>
+              {repo.icon && <button className="btn btn-ghost px-3 py-1.5" disabled={busy} onClick={async () => { await window.obsLoader.presets.removeIcon(repo.path); await refresh() }}>Remove picture</button>}
+              <label className="text-sm ml-auto">Colours
+                <select className="input ml-2 px-2 py-1" aria-label="Colours for this preset" value={repo.theme ?? ''} onChange={async (e) => { await window.obsLoader.presets.setTheme(repo.path, e.target.value || null); await refresh() }}>
+                  <option value="">Same as the app</option>
+                  {PALETTES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+                </select>
+              </label>
+            </div>
+          </section>
           <section id="m-names"><Details repo={repo} installId={linkedId} refresh={refresh} obsNote notify={notify} /></section>
           <section id="m-more" className="space-y-2"><div className="flex gap-2 flex-wrap">
             <button className="btn btn-ghost px-3 py-1.5 inline-flex items-center gap-1.5" onClick={async () => setLog(log ? null : await window.obsLoader.repos.log(repo.path))}><Icon name="clock" size={14} /> {log ? 'Hide history' : 'History'}</button>
@@ -559,6 +580,7 @@ export function PresetTile({ repo, installs, gh, refresh, patch, apply, go, noti
         </div>,
         document.body
       )}
+      {sorting && <ConflictPanel presetPath={repo.path} presetName={repo.name} obsName={obsName} onClose={() => setSorting(false)} onDone={() => { void refresh(); window.dispatchEvent(new Event('obscl:issues')) }} />}
       {merging && linkedId && <MergePanel path={repo.path} installId={linkedId} obsName={obsName} onClose={() => setMerging(false)} onDone={(text, tone) => { setMsg({ tone, text }); void check(); void loadOverview(); void refresh() }} />}
     </section>
   )

@@ -1,10 +1,10 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, safeStorage, shell } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeImage, safeStorage, shell } from 'electron'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { execFile, spawn } from 'node:child_process'
 import {
   applyImport, assetNeeds, buildInstance, describeLaunch, findObsProcessesLinux, instancePaths, isInstallRunning, seedInstance, captureLive, cloneRepo, createRepoFromBundle, detectInstalls, detectLinuxPackageManager, exportBundle, getRemoteUrl,
-  gitAvailable, gitInstallHelp, githubAuthGit, githubListRepos, githubOrgs, githubWhoAmI, initRepo, markSynced, planImport, portableInstall, publishToGithub,
+  commitPresetFile, gitAvailable, gitInstallHelp, githubAuthGit, githubListRepos, githubOrgs, githubWhoAmI, initRepo, markSynced, planImport, portableInstall, publishToGithub,
   pullRepo, pushRepo, readBundle, readBundleDir, realHost, redact, repoLog, repoNameFromUrl, repoStatus, setRemote, validateRemoteUrl,
   writeBundleDir, writeBundleZip, GithubError, defaultGit, type Bundle, type GitRunner, type ObsInstall,
   assetBundlePath, attachSecrets, commitAll, fetchRepo, githubRenameRepo, githubRepoName, parseGithubUrl, pendingForObs, locateExtracted, onlineComparison, publicRemoteUrl, useOnlineVersion, serializeManifest, SOURCE_PLATFORMS, WEBSOCKET_FILE, standInOptions, sourceName, availableOn, detectVersions, listNames, obsHasLayout, obsHasOutput, renameLayoutInObs, renameOutputInObs,
@@ -48,7 +48,7 @@ let nextHandle = 1
 
 // ── settings (user-added installs) ───────────────────────────────────────────
 const settingsPath = () => path.join(app.getPath('userData'), 'settings.json')
-interface RepoEntry { path: string; installId?: string; /** `owner/name` on GitHub, when this preset was published or renamed from here. */ github?: string }
+interface RepoEntry { path: string; installId?: string; /** Every OBS linked to this preset (an OBS belongs to one preset only; a preset can have several OBS). `installId` is the first. */ installIds?: string[]; /** `owner/name` on GitHub, when this preset was published or renamed from here. */ github?: string }
 interface Settings {
   customInstalls: ObsInstall[]; repos: RepoEntry[]; customFrame?: boolean
   /** Where new presets are kept. Unset = the app's own folder under Documents. */
@@ -63,6 +63,8 @@ interface Settings {
   storage?: StorageTarget
   /** Extra start options per OBS (ticked known flags + typed ones). */
   launchOptions?: Record<string, { flags?: string[]; custom?: string }>
+  /** A colour theme chosen for one preset (by path), used on its tile and manager. */
+  presetTheme?: Record<string, string>
 }
 function loadSettings(): Settings {
   try { return { customInstalls: [], repos: [], ...JSON.parse(fs.readFileSync(settingsPath(), 'utf8')) } } catch { return { customInstalls: [], repos: [] } }
@@ -236,7 +238,9 @@ async function repoInfo(e: RepoEntry): Promise<RepoInfo> {
   // what it is called on GitHub (and a link, for the real github.com)
   const full = e.github ?? (remoteUrl ? (() => { const g = parseGithubUrl(remoteUrl); return g ? `${g.owner}/${g.repo}` : undefined })() : undefined)
   const online = remoteUrl ? { name: full ? full.split('/')[1] : path.basename(remoteUrl).replace(/\.git$/, ''), ...(full && /github\.com/i.test(remoteUrl) ? { url: `https://github.com/${full}` } : {}) } : undefined
-  return { path: e.path, name: status.manifest?.name ?? path.basename(e.path), installId: e.installId, status, remoteUrl, ...(online ? { online } : {}) }
+  const issues = readIssues()[e.path]?.clashes.length
+  const icon = iconOf(e.path), theme = loadSettings().presetTheme?.[e.path]
+  return { path: e.path, name: status.manifest?.name ?? path.basename(e.path), installId: e.installId ?? linksOf(e)[0], installIds: linksOf(e), ...(issues ? { issues } : {}), ...(icon ? { icon } : {}), ...(theme ? { theme } : {}), status, remoteUrl, ...(online ? { online } : {}) }
 }
 function rememberGithub(p: string, fullName: string) {
   const s = loadSettings()
@@ -245,12 +249,34 @@ function rememberGithub(p: string, fullName: string) {
   saveSettings(s)
 }
 /** `installId`: link the preset to this OBS; `null`: unlink it (the preset stays exactly as it is); left out: keep the link as it is. */
-function rememberRepo(p: string, installId?: string | null) {
+function rememberRepo(p: string, installId?: string | null, only?: string) {
   const s = loadSettings()
-  const hit = s.repos.find((r) => r.path === p)
-  if (hit) { if (installId) hit.installId = installId; else if (installId === null) delete hit.installId } else s.repos.push({ path: p, ...(installId ? { installId } : {}) })
+  let hit = s.repos.find((r) => r.path === p)
+  if (!hit) { hit = { path: p }; s.repos.push(hit) }
+  const set = (r: RepoEntry, ids: string[]) => { if (ids.length) { r.installIds = ids; r.installId = r.installId && ids.includes(r.installId) ? r.installId : ids[0] } else { delete r.installIds; delete r.installId } }
+  if (installId) {
+    // an OBS belongs to ONE preset: linking it here takes it off any other
+    for (const r of s.repos) if (r.path !== p && linksOf(r).includes(installId)) set(r, linksOf(r).filter((x) => x !== installId))
+    set(hit, [...new Set([...linksOf(hit), installId])])
+  } else if (installId === null) {
+    const drop = only ?? hit.installId
+    set(hit, linksOf(hit).filter((x) => x !== drop))
+  }
   saveSettings(s)
 }
+const linksOf = (e: RepoEntry): string[] => (e.installIds?.length ? e.installIds : e.installId ? [e.installId] : [])
+/** The preset an OBS is linked to (each OBS has at most one). */
+const presetOfInstall = (installId: string): RepoEntry | undefined => loadSettings().repos.find((r) => fs.existsSync(r.path) && linksOf(r).includes(installId))
+
+// ── things in a preset that need a person (the same setting changed two ways), kept until answered ──
+interface IssueClash { id: string; where: string; ours: string; theirs: string; deleted?: string }
+interface Issue { installId: string; at: string; clashes: IssueClash[] }
+const issuesPath = () => path.join(app.getPath('userData'), 'pending-issues.json')
+const readIssues = (): Record<string, Issue> => { try { return JSON.parse(fs.readFileSync(issuesPath(), 'utf8')) } catch { return {} } }
+const writeIssues = (m: Record<string, Issue>) => { try { fs.writeFileSync(issuesPath(), JSON.stringify(m, null, 2)) } catch { /* the next save finds it again */ } }
+const short = (v: unknown) => { const t = v === undefined ? '(nothing)' : typeof v === 'string' ? v : JSON.stringify(v); return t.length > 160 ? t.slice(0, 160) + '…' : t }
+const PRESET_ICON_FILE = 'preset-icon.png'
+const iconOf = (dir: string): string | undefined => { try { return 'data:image/png;base64,' + fs.readFileSync(path.join(dir, PRESET_ICON_FILE)).toString('base64') } catch { return undefined } }
 /** A preset this computer already has for the same setup (same id), if any. */
 function presetFor(id: string): RepoEntry | undefined {
   return loadSettings().repos.find((r) => {
@@ -439,7 +465,7 @@ function memoised<T>(key: string, ttlMs: number, fn: () => Promise<T>): Promise<
   v.catch(() => { if (memo.get(key)?.v === v) memo.delete(key) })
   return v
 }
-const READ_ONLY = new Set(['installs:list', 'installs:getLaunch', 'tailscale:state', 'repos:list', 'repos:live', 'repos:needs', 'repos:renamed', 'setup:plan', 'setup:poll', 'repos:log', 'repos:compare', 'repos:check', 'presets:overview', 'presets:details', 'presets:authors', 'presets:keys', 'presets:scanFile', 'presets:extrasInfo', 'obs:scan', 'git:state', 'github:state', 'github:repos', 'github:orgs', 'settings:get', 'identity:get', 'storage:state', 'app:version', 'locations:load', 'secrets:load', 'updates:state'])
+const READ_ONLY = new Set(['conflicts:get', 'conflicts:list', 'installs:list', 'installs:getLaunch', 'tailscale:state', 'repos:list', 'repos:live', 'repos:needs', 'repos:renamed', 'setup:plan', 'setup:poll', 'repos:log', 'repos:compare', 'repos:check', 'presets:overview', 'presets:details', 'presets:authors', 'presets:keys', 'presets:scanFile', 'presets:extrasInfo', 'obs:scan', 'git:state', 'github:state', 'github:repos', 'github:orgs', 'settings:get', 'identity:get', 'storage:state', 'app:version', 'locations:load', 'secrets:load', 'updates:state'])
 
 // ── IPC ──────────────────────────────────────────────────────────────────────
 function registerIpc() {
@@ -451,7 +477,14 @@ function registerIpc() {
   handle('installs:list', async () => {
     const all = allInstalls()
     const running = await runningMap(all)
-    return Promise.all(all.map((i) => describe(i, running.get(i.id) ?? false)))
+    const issues = readIssues()
+    return Promise.all(all.map(async (i) => {
+      const d = await describe(i, running.get(i.id) ?? false)
+      const pr = presetOfInstall(i.id)
+      let name: string | undefined
+      if (pr) { try { name = JSON.parse(fs.readFileSync(path.join(pr.path, 'manifest.json'), 'utf8')).name } catch { name = path.basename(pr.path) } }
+      return { ...d, ...(pr ? { presetPath: pr.path, presetName: name, presetIssues: issues[pr.path]?.clashes.length ?? 0 } : {}) }
+    }))
   })
   handle('installs:addPortable', async () => {
     const r = await dialog.showOpenDialog({ title: 'Choose the portable OBS folder', properties: ['openDirectory'] })
@@ -1470,6 +1503,104 @@ function registerIpc() {
       return { ok: true, changed, pushed }
     } catch (e) { return { ok: false, error: errText(e) } }
   })
+
+  // ── Installations: ONE button adds this OBS's work to the preset it is linked to. It never stops with an error: a clash is kept as an issue ──
+  const filesOfParts = (p: string, removes: string[]): string[] => {
+    const out: string[] = []
+    for (const r of removes) {
+      const c = r.match(/^collections\/([^/]+)\.json$/), pr = r.match(/^profiles\/([^/]+)\/basic\.ini$/)
+      if (c) out.push(r, `collections/${c[1]}.platforms.json`)
+      else if (pr) { try { for (const f of fs.readdirSync(path.join(p, 'profiles', pr[1]))) out.push(`profiles/${pr[1]}/${f}`) } catch { out.push(r) } }
+    }
+    return out
+  }
+  const captureFor = async (p: string, inst: ObsInstall, extra: Partial<Parameters<typeof captureLive>[0]> = {}) => {
+    const seen: { id: string; filename: string; path: string }[] = []
+    const base = { host, install: inst, dir: p, onDirty: 'commit-first' as const, appVersion: app.getVersion(), versions: detectVersions(inst, host), onAsset: (a: { id: string; filename: string; path: string }) => seen.push(a), keepKeysDefault: keepKeysDefault(), git: gitRunner(p), assetIdHints: await assetHintsFor(p), ...extra }
+    let r = await captureLive(base)
+    // never delete what other computers added to the preset: when this OBS was never compared, the preset's own copies stay
+    if (r.status === 'would-remove') r = await captureLive({ ...base, keepPresetFiles: [...(extra.keepPresetFiles ?? []), ...filesOfParts(p, r.removes)], confirmRemoval: true })
+    rememberAssets(p, seen)
+    return r
+  }
+  const afterAdded = async (p: string, inst: ObsInstall) => {
+    await rememberApplied(p, inst)
+    const w = readIssues(); if (w[p]) { delete w[p]; writeIssues(w) }
+    void pushRepo(p, gitRunner(p)).catch(() => { /* shows as "to upload" on the preset */ }) // never waited for
+  }
+  const clashList = (cs: { id?: string; where: string; ours: unknown; theirs: unknown; deleted?: string }[]): IssueClash[] =>
+    cs.map((c) => ({ id: c.id ?? c.where, where: c.where.replace(/^[^:]+\.json: /, ''), ours: short(c.ours), theirs: short(c.theirs), ...(c.deleted ? { deleted: c.deleted } : {}) }))
+  handle('installs:addChanges', async (_e, installId: string) => {
+    try {
+      const entry = presetOfInstall(installId)
+      if (!entry) return { ok: false as const, error: 'This OBS is not linked to a preset yet. Choose one first.' }
+      const inst = findInstall(installId)
+      const r = await captureFor(entry.path, inst)
+      if (r.status === 'conflict') {
+        const clashes = clashList(r.clashes ?? [])
+        if (!clashes.length) return { ok: false as const, error: 'The preset and this OBS changed the same part in a way that could not be sorted out here. Nothing was changed.' }
+        const w = readIssues(); w[entry.path] = { installId, at: new Date().toISOString(), clashes }; writeIssues(w)
+        return { ok: true as const, status: 'issue' as const, issues: clashes.length, preset: entry.path }
+      }
+      if (r.status === 'error') return { ok: false as const, error: r.message }
+      if (r.status === 'committed' || r.status === 'unchanged') {
+        await afterAdded(entry.path, inst)
+        return { ok: true as const, status: r.status === 'committed' ? ('saved' as const) : ('nothing' as const), preset: entry.path }
+      }
+      return { ok: true as const, status: 'nothing' as const, preset: entry.path }
+    } catch (e) { return { ok: false as const, error: errText(e) } }
+  })
+  handle('conflicts:list', () => Object.fromEntries(Object.entries(readIssues()).map(([k, v]) => [k, v.clashes.length])))
+  handle('conflicts:get', (_e, p: string) => readIssues()[p] ?? null)
+  /** `choices`: clash id -> whose version the preset keeps. Anything not answered stays an issue. */
+  handle('conflicts:resolve', async (_e, p: string, choices: Record<string, 'preset' | 'obs'>) => {
+    try {
+      const issue = readIssues()[p]
+      if (!issue) return { ok: true as const }
+      const inst = findInstall(issue.installId)
+      const resolutions = Object.fromEntries(Object.entries(choices).map(([k, v]) => [k, v === 'preset' ? ('ours' as const) : ('theirs' as const)]))
+      const r = await captureFor(p, inst, { resolutions })
+      if (r.status === 'conflict') {
+        const left = clashList(r.clashes ?? [])
+        const w = readIssues(); w[p] = { ...issue, clashes: left }; writeIssues(w)
+        return { ok: false as const, error: left.length ? `${left.length} still need an answer.` : 'Could not finish combining them.' }
+      }
+      if (r.status === 'error') return { ok: false as const, error: r.message }
+      await afterAdded(p, inst)
+      return { ok: true as const }
+    } catch (e) { return { ok: false as const, error: errText(e) } }
+  })
+  /** The preset's picture: any image, cut to a square and made one small size (128 x 128), kept inside the preset so it travels to GitHub with it. */
+  handle('presets:setIcon', async (_e, p: string) => {
+    try {
+      const r = await dialog.showOpenDialog({ title: 'Choose a picture for this preset', properties: ['openFile'], filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg'] }] })
+      if (r.canceled || !r.filePaths[0]) return { ok: true as const, cancelled: true as const }
+      const img = nativeImage.createFromPath(r.filePaths[0])
+      if (img.isEmpty()) return { ok: false as const, error: 'That picture could not be read. Try a PNG or JPEG.' }
+      const { width, height } = img.getSize(), side = Math.min(width, height)
+      const small = img.crop({ x: Math.floor((width - side) / 2), y: Math.floor((height - side) / 2), width: side, height: side }).resize({ width: 128, height: 128, quality: 'best' })
+      fs.writeFileSync(path.join(p, PRESET_ICON_FILE), small.toPNG())
+      const git = gitRunner(p)
+      await commitPresetFile(p, PRESET_ICON_FILE, 'Changed the preset picture', git)
+      void pushRepo(p, git).catch(() => { /* shows as "to upload" */ })
+      return { ok: true as const }
+    } catch (e) { return { ok: false as const, error: errText(e) } }
+  })
+  handle('presets:removeIcon', async (_e, p: string) => {
+    try {
+      fs.rmSync(path.join(p, PRESET_ICON_FILE), { force: true })
+      await commitAll(p, 'Removed the preset picture', gitRunner(p))
+      return { ok: true as const }
+    } catch (e) { return { ok: false as const, error: errText(e) } }
+  })
+  handle('presets:setTheme', (_e, p: string, theme: string | null) => {
+    const s = loadSettings(); const t = { ...(s.presetTheme ?? {}) }
+    if (theme) t[p] = theme; else delete t[p]
+    s.presetTheme = t; saveSettings(s)
+    return { ok: true as const }
+  })
+  /** Unlink one OBS from a preset (the preset stays as it is). */
+  handle('repos:unlink', (_e, p: string, installId: string) => { rememberRepo(p, null, installId) })
 
   /**
    * Remove a scene collection or profile from a preset. With a linked OBS it is deleted there too (by its exact file / folder name, since two

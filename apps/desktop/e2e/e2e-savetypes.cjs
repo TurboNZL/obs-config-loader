@@ -85,13 +85,17 @@ fs.writeFileSync(path.join(cfg, 'user.ini'), '[Basic]\nProfile=Main\nProfileDir=
   check('two tiles on one row', Math.abs(a.y - b.y) < 4 && b.x > a.x + 200)
   await page.screenshot({ path: OUT + '/t1-grid.png', fullPage: true })
 
+  // an OBS follows ONE preset, and the second preset made from it took it over: point it back at "Stream"
+  await page.evaluate(async () => { const l = await window.obsLoader.repos.list(); const i = (await window.obsLoader.installs.list())[0]; const s = l.find((r) => r.name === 'Stream'); if (s && i) await window.obsLoader.repos.setInstall(s.path, i.id) })
+  await page.click('nav >> text=Home'); await page.click('nav >> text=Presets')
   console.log('3. the status names the OBS, and a preview shows what changed')
   const sc = JSON.parse(fs.readFileSync(sceneFile, 'utf8'))
   sc.sources.push({ id: 'color_source', name: 'Added in OBS', uuid: 'u-new', settings: { color: 2 } })
   fs.writeFileSync(sceneFile, JSON.stringify(sc))
+  await page.evaluate(async () => { const l = await window.obsLoader.repos.list(); const i = (await window.obsLoader.installs.list())[0]; const s = l.find((r) => r.name === 'Stream'); if (s && i) await window.obsLoader.repos.setInstall(s.path, i.id) })
   await page.click('nav >> text=Home')
   await page.click('nav >> text=Presets')
-  await t.locator('text=/has \\d+ changes? this preset does not have yet/').waitFor()
+  try { await t.locator('text=/has \\d+ changes? this preset does not have yet/').waitFor({timeout:8000}) } catch (e) { console.log('TILE TEXT:', (await t.innerText()).slice(0,600)); throw e }
   const line = await t.locator('text=/has \\d+ changes? this preset does not have yet/').first().innerText()
   check('the line says "The linked OBS" (the tile names the OBS once, in its header) and stays short', /^The linked OBS has \d+ changes? this preset does not have yet/.test(line) && (await t.innerText()).includes('linked to OBS Studio (Flatpak)'))
   await t.locator('button:has-text("See what changed")').click()

@@ -5,6 +5,10 @@
  */
 
 export interface MergeClash {
+  /** Stable name of this clash (`file::path`), set by the caller that knows the file. Choices are made by it. */
+  id?: string
+  /** The file it is in. */
+  file?: string
   /** Where, in words: `Scene “Minecraft” › Source “Game Capture” › capture_window`. */
   where: string
   /** Path of keys to the value (array items are addressed by their key, see `keyedBy`). */
@@ -21,6 +25,8 @@ export interface MergeOptions {
   prefer?: 'ours' | 'theirs'
   /** Settings that only say what was last selected (current scene…): never a real clash, the given side wins. Default `theirs`. */
   soft?: 'ours' | 'theirs'
+  /** Decide a clash the person already answered; undefined = still open. */
+  decide?: (c: MergeClash) => 'ours' | 'theirs' | undefined
 }
 
 /** Values that only record what was last looked at, not what is set up. */
@@ -67,7 +73,10 @@ export function mergeJson(base: unknown, ours: unknown, theirs: unknown, o: Merg
 
   const clash = (where: string[], path: string[], b: unknown, a: unknown, t: unknown, deleted?: 'ours' | 'theirs'): unknown => {
     if (o.prefer) return o.prefer === 'ours' ? a : t
-    clashes.push({ where: where.join(' › '), path, base: b, ours: a, theirs: t, ...(deleted ? { deleted } : {}) })
+    const c: MergeClash = { where: where.join(' › '), path, base: b, ours: a, theirs: t, ...(deleted ? { deleted } : {}) }
+    const d = o.decide?.(c)
+    if (d) return d === 'ours' ? a : t
+    clashes.push(c)
     return a
   }
 
