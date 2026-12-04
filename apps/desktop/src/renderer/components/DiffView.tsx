@@ -1,5 +1,4 @@
-import { useState } from 'react'
-import type { ChangeDetail, ChangeItem } from '../../../electron/api'
+import type { ChangeDetail } from '../../../electron/api'
 import { Chip } from '../ui'
 import { Icon } from './Icon'
 
@@ -8,7 +7,7 @@ export function friendlyFile(file: string): string {
   let m: RegExpMatchArray | null
   if (file === 'manifest.json') return 'Preset information (plugins, versions, names)'
   if (file === 'assets.lock.json') return 'List of files the scenes use'
-  if ((m = file.match(/^collections\/(.+)\.platforms\.json$/))) return `Scene collection “${m[1]}”: sources that differ per system`
+  if ((m = file.match(/^collections\/(.+)\.platforms\.json$/))) return `Scene collection “${m[1]}”: capture sources for each system`
   if ((m = file.match(/^collections\/(.+)\.json$/))) return `Scene collection “${m[1]}”`
   if ((m = file.match(/^profiles\/([^/]+)\/service\.json$/))) return `Profile “${m[1]}”: streaming service`
   if ((m = file.match(/^profiles\/([^/]+)\/basic\.ini$/))) return `Profile “${m[1]}”: main settings`
@@ -22,48 +21,30 @@ export function friendlyFile(file: string): string {
   return file
 }
 
-/** Scenes and sources that differ, one per line, in OBS's words. */
-export function ChangeItems({ items }: { items: ChangeItem[] }) {
-  const word = { added: 'new', removed: 'removed', changed: 'changed' } as const
-  return (
-    <ul className="px-2 pb-1.5 space-y-0.5 text-sm">
-      {items.slice(0, 12).map((i) => <li key={i.key}><span className="text-xs text-muted mr-1">{word[i.status]}</span>{i.label}</li>)}
-      {items.length > 12 && <li className="text-xs text-muted">…and {items.length - 12} more</li>}
-    </ul>
-  )
-}
+const WORD = { added: 'new', removed: 'removed', changed: 'changed' } as const
 
-export function Patch({ text }: { text: string }) {
-  return (
-    <div className="diff rounded-theme border border-line mt-1">
-      {text.split('\n').map((l, i) => <div key={i} className={l.startsWith('@@') ? 'hunk' : l.startsWith('+') ? 'add' : l.startsWith('-') ? 'del' : ''}>{l || ' '}</div>)}
-    </div>
-  )
-}
-
-/** What would change, file by file: green for what OBS adds, red for what it takes away. Lines open on a click. */
-export function DiffView({ details, files }: { details?: ChangeDetail[]; files: string[] }) {
-  const [open, setOpen] = useState<string | null>(null)
+/** What is different, in OBS's own words: scene collections and profiles with their scenes, sources and settings. Never lines of a file. */
+export function ChangeList({ details, files, obsName }: { details?: ChangeDetail[]; files: string[]; obsName?: string }) {
   const rows: ChangeDetail[] = details?.length ? details : files.map((f) => ({ file: f, status: 'modified' as const, added: 0, removed: 0 }))
   return (
-    <ul className="space-y-1" aria-label="What changed">
-      {rows.map((d) => {
-        const color = d.status === 'added' ? '--good' : d.status === 'deleted' ? '--bad' : '--warn'
-        const can = !!d.patch
-        return (
-          <li key={d.file} className="rounded-theme border border-line bg-raised/40">
-            <button type="button" className="w-full flex items-center gap-2 px-2 py-1.5 text-left text-sm" disabled={!can} aria-expanded={can ? open === d.file : undefined} onClick={() => setOpen(open === d.file ? null : d.file)}>
-              <Icon name={d.status === 'added' ? 'plus' : d.status === 'deleted' ? 'trash' : 'pencil'} size={14} style={{ color: `hsl(var(${color}))` }} />
-              <span className="flex-1 min-w-0 truncate">{friendlyFile(d.file)}</span>
-              {d.local && <Chip icon="drive">only on this computer</Chip>}
-              {d.items && d.items.length > 0 && <span className="text-xs text-muted shrink-0">{d.items.length} {d.items.length === 1 ? 'difference' : 'differences'}</span>}
-              {can && <Icon name={open === d.file ? 'up' : 'down'} size={14} className="text-muted" />}
-            </button>
-            {d.items && d.items.length > 0 && <ChangeItems items={d.items} />}
-            {open === d.file && d.patch && <div className="px-2 pb-2"><p className="text-xs text-muted mb-1">Technical details (the file itself):</p><Patch text={d.patch} /></div>}
-          </li>
-        )
-      })}
+    <ul className="space-y-2" aria-label="What changed">
+      {rows.map((d) => (
+        <li key={d.file} className="rounded-theme border border-line bg-raised/40 px-3 py-2">
+          <div className="text-sm font-medium flex items-center gap-2">
+            <Icon name={d.status === 'added' ? 'plus' : d.status === 'deleted' ? 'trash' : 'pencil'} size={14} style={{ color: `hsl(var(${d.status === 'added' ? '--good' : d.status === 'deleted' ? '--bad' : '--warn'}))` }} />
+            <span className="flex-1 min-w-0">{friendlyFile(d.file)}</span>
+            {d.status === 'added' && <span className="text-xs text-muted">{obsName ? `new in ${obsName}` : 'new'}</span>}
+            {d.status === 'deleted' && <span className="text-xs text-muted">only in the preset</span>}
+            {d.local && <Chip icon="drive">only on this computer</Chip>}
+          </div>
+          {d.items && d.items.length > 0 && (
+            <ul className="mt-1 space-y-0.5 text-sm">
+              {d.items.map((i) => <li key={i.key}><span className="text-xs text-muted mr-1">{WORD[i.status]}</span>{i.label}{i.what && <span className="text-xs text-muted"> — {i.what}</span>}</li>)}
+            </ul>
+          )}
+          {d.summary && <p className="mt-1 text-xs text-muted">Changed: {d.summary}</p>}
+        </li>
+      ))}
     </ul>
   )
 }

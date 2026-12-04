@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { ChangeDetail } from '../../../electron/api'
 import { Message } from '../ui'
-import { friendlyFile, Patch } from './DiffView'
+import { friendlyFile } from './DiffView'
 import { Icon } from './Icon'
 
 type Side = 'obs' | 'preset'
 
 /** Parts the preset always takes from OBS (they only list what the other files hold), so there is nothing to choose. */
-const FOLLOWS = (f: string) => f === 'manifest.json' || f === 'assets.lock.json'
+const FOLLOWS = (f: string) => f === 'manifest.json' || f === 'assets.lock.json' || /\.platforms\.json$/.test(f)
 
 /**
  * Go through what is different between OBS and the preset one part at a time and choose, for each, whose version the preset keeps.
@@ -18,7 +19,6 @@ export function MergePanel({ path, installId, obsName, onClose, onDone }: { path
   const [rows, setRows] = useState<ChangeDetail[] | null>(null)
   const [unsynced, setUnsynced] = useState(false)
   const [pick, setPick] = useState<Record<string, Side>>({})
-  const [open, setOpen] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
 
@@ -58,7 +58,7 @@ export function MergePanel({ path, installId, obsName, onClose, onDone }: { path
 
   const label = (d: ChangeDetail) => d.status === 'added' ? `${obsName} has this; the preset does not` : d.status === 'deleted' ? `The preset has this; ${obsName} does not` : `Different in ${obsName} and in the preset`
 
-  return (
+  return createPortal(
     <div className="modal-backdrop z-50 flex items-center justify-center p-4 bg-black/50" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <div role="dialog" aria-label="Choose what to save, one by one" className="card w-full max-w-2xl max-h-full overflow-auto p-4 space-y-3">
         <div className="flex items-start gap-2">
@@ -84,7 +84,7 @@ export function MergePanel({ path, installId, obsName, onClose, onDone }: { path
                         const k = `${d.file}#${i.key}`
                         return (
                           <li key={k} className="flex items-center gap-3 flex-wrap text-sm" role="radiogroup" aria-label={`Which version of ${i.label}`}>
-                            <span className="flex-1 min-w-[10rem]"><span className="text-xs text-muted mr-1">{i.status === 'added' ? `new in ${obsName}` : i.status === 'removed' ? `only in the preset` : 'different'}</span>{i.label}</span>
+                            <span className="flex-1 min-w-[10rem]"><span className="text-xs text-muted mr-1">{i.status === 'added' ? `new in ${obsName}` : i.status === 'removed' ? `only in the preset` : 'different'}</span>{i.label}{i.what && <span className="block text-xs text-muted">{i.what}</span>}</span>
                             <label className="inline-flex items-center gap-1"><input type="radio" name={k} checked={pick[k] === 'obs'} onChange={() => setPick({ ...pick, [k]: 'obs' })} /> Take OBS’s</label>
                             <label className="inline-flex items-center gap-1"><input type="radio" name={k} checked={pick[k] === 'preset'} onChange={() => setPick({ ...pick, [k]: 'preset' })} /> Keep the preset’s</label>
                           </li>
@@ -100,8 +100,7 @@ export function MergePanel({ path, installId, obsName, onClose, onDone }: { path
                       </div>
                     </>
                   )}
-                  {d.patch && <button type="button" className="btn btn-ghost px-2 py-0.5 text-xs" aria-expanded={open === d.file} onClick={() => setOpen(open === d.file ? null : d.file)}>{open === d.file ? 'Hide technical details' : 'Show technical details'}</button>}
-                  {open === d.file && d.patch && <Patch text={d.patch} />}
+                  {d.summary && <p className="text-xs text-muted">Changed: {d.summary}</p>}
                 </li>
               ))}
             </ul>
@@ -112,6 +111,7 @@ export function MergePanel({ path, installId, obsName, onClose, onDone }: { path
           <button className="btn btn-accent px-3 py-1.5" disabled={busy || !rows?.length} onClick={() => void apply()}>{busy ? 'Saving…' : keep.length ? `Save OBS’s ${total - keep.length}, keep the preset’s ${keep.length}` : 'Save all into the preset'}</button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }

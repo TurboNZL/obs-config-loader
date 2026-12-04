@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as nodePath from 'node:path'
-import { captureLive, initRepo, readBundleDir, removeLayoutFromObs, removeOutputFromObs, removeSceneLayout, RenameError } from '../src/index.js'
+import { captureLive, initRepo, pendingForObs, readBundleDir, removeLayoutFromObs, removeOutputFromObs, removeSceneLayout, RenameError } from '../src/index.js'
 import { host, install, makeSource } from './helpers.js'
 
 let tmp: string
@@ -59,7 +59,7 @@ describe('merging changes one by one', () => {
     await captureLive({ host: h, install: inst, dir, name: 'P' })
     // OBS changes the layout and the profile
     const lf = layoutFile(cfg, 'Main')
-    const j = JSON.parse(fs.readFileSync(lf, 'utf8')); j.current_scene = 'Other'; fs.writeFileSync(lf, JSON.stringify(j))
+    const j = JSON.parse(fs.readFileSync(lf, 'utf8')); j.sources.push({ id: 'color_source', name: 'Extra', uuid: 'u-x', settings: { color: 3 } }); fs.writeFileSync(lf, JSON.stringify(j))
     const ini = nodePath.join(cfg, 'basic/profiles/Main/basic.ini')
     fs.appendFileSync(ini, '\n[Video]\nBaseCX=1920\n')
     const r = await captureLive({ host: h, install: inst, dir, dryRun: true })
@@ -68,6 +68,8 @@ describe('merging changes one by one', () => {
     expect(done.status).toBe('committed')
     expect(JSON.parse(fs.readFileSync(nodePath.join(dir, 'collections/main.json'), 'utf8')).current_scene).toBe('Scene')
     expect(fs.readFileSync(nodePath.join(dir, 'profiles/main/basic.ini'), 'utf8')).toContain('BaseCX=1920')
+    // what the preset kept is still an update this OBS does not have yet (the preset's version differs from what OBS holds)
+    expect(await pendingForObs(dir, inst)).toEqual(['collections/main.json'])
   })
 
   it('leaves out a layout OBS added when asked, and keeps one OBS removed, with the manifest agreeing', async () => {
@@ -170,5 +172,29 @@ describe('answering a clash', () => {
     const done = await captureLive({ host: h, install: inst, dir, resolutions: { [c!.id!]: 'theirs' } })
     expect(done.status).toBe('committed')
     expect(JSON.parse(fs.readFileSync(nodePath.join(dir, 'collections/main.json'), 'utf8')).sources.find((s: any) => s.name === 'Chat').settings.css).toBe('from-obs')
+  })
+})
+
+describe('what is shown as changed is only what a person changed', () => {
+  it('a screen-capture permission token and the selected scene are not changes; a real setting is, and it says which', async () => {
+    const { dir, h, inst, cfg } = setup()
+    await initRepo(dir)
+    await captureLive({ host: h, install: inst, dir, name: 'P' })
+    const lf = layoutFile(cfg, 'Main')
+    const j = JSON.parse(fs.readFileSync(lf, 'utf8'))
+    j.sources.push({ id: 'pipewire-screen-capture-source', name: 'Cap', uuid: 'u-cap', settings: { RestoreToken: 'a', width: 100 } })
+    fs.writeFileSync(lf, JSON.stringify(j))
+    await captureLive({ host: h, install: inst, dir, name: 'P' })
+    // OBS asks for the permission again (new token) and another scene is selected: nobody changed anything
+    const k = JSON.parse(fs.readFileSync(lf, 'utf8'))
+    k.sources.find((x: any) => x.uuid === 'u-cap').settings.RestoreToken = 'b'; k.current_scene = 'Other'
+    fs.writeFileSync(lf, JSON.stringify(k))
+    expect(await captureLive({ host: h, install: inst, dir, dryRun: true, withDiff: true })).toEqual({ status: 'unchanged' })
+    // a real edit shows up with its name and what about it changed
+    k.sources.find((x: any) => x.uuid === 'u-cap').settings.width = 200
+    fs.writeFileSync(lf, JSON.stringify(k))
+    const dry = await captureLive({ host: h, install: inst, dir, dryRun: true, withDiff: true })
+    if (dry.status !== 'changes') throw new Error('expected changes')
+    expect(dry.details!.find((d) => d.file === 'collections/main.json')!.items).toEqual([{ key: 'u-cap', label: 'Source “Cap”', status: 'changed', what: 'changed: width' }])
   })
 })

@@ -3,11 +3,11 @@
 OBS Config Loader moves your whole OBS setup between computers, and can keep it safely backed up. Your scenes, sources, stream and recording settings and pictures all travel together, and it works between Linux, Windows and Mac.
 
 ## The words used in the app
-- **Save**: from OBS into a preset.
-- **Apply**: from a preset into OBS.
+- **Add my changes**: from an OBS into the preset it follows (the one big button on each installation).
+- **Apply / Update this OBS**: from a preset into OBS.
 - **Import / Export**: a setup file or an extras file, into the presets folder or out of a preset.
 - **Upload / Get updates**: between a preset and GitHub.
-- **Link**: the chain button on a preset. A linked preset is kept in step with one OBS on this computer.
+- **Follow**: every installation of OBS on this computer follows one preset (pick it on the Installations tab). Several installations can follow the same preset; an installation never follows two.
 
 ## Setups that need more than OBS settings
 If a setup comes with a helper program or an installer, applying it shows a **Finish setting up** card with a button for each step. Press it; nothing needs a terminal. See the guide "Setups that install themselves" to make one.
@@ -26,16 +26,17 @@ Each tile shows them in their own colour:
 - **On GitHub** (blue): a copy that is uploaded every time you save, when **Back up online** is on. **You choose per preset what goes up.** Under **Show details**, **Where each part is kept** has a GitHub column: untick a scene collection, profile, scripts or a file to keep it only on this computer. The tile says plainly what is **not on GitHub**. Stream keys can never go up (see below).
 - **As a file** (orange): the **export** button on the tile makes a setup file, or only the extras (see below).
 
-## Linking a preset to an OBS
-The **chain button** on a tile links the preset to one of the OBS installs on this computer. A linked preset shows how it stands against *that* OBS by name (“OBS Studio (Flatpak) has 3 changes this preset does not have yet”), and gives you **Update preset from OBS** and **Apply to OBS…**. Press the chain again to **unlink**: the preset stays exactly as it is and keeps working on its own (you can still apply it to any OBS). Link it again any time. Applying a preset offers to link it afterwards.
+## Installations and presets
+The **Installations** tab is where you spend your time. Each installation of OBS has a card with the preset it follows, a line saying where it stands (“You have 2 changes to add: Scene “Minecraft”; Source “Chat””, or “Up to date with “Stream””), and one button: **Add my changes to “Stream””. It puts your work into the preset straight away; it does not wait for anything and does not fail. If the preset has updates your OBS does not have yet (from GitHub, or from another installation), **Update this OBS from “Stream”** puts them in.
 
 ## What changed
-When a linked OBS has changes the preset does not, **See what changed** lists each changed part in plain words, with the lines added in green and removed in red. Changes that only affect this computer's own part (a stream key, a file) are listed too.
+**See what changed** opens a list in OBS's own words: which scene collections and profiles changed, and inside them which scenes, sources and settings (“Source “Webcam”: changed width, height”). Things OBS rewrites by itself, like a screen-capture permission, are not counted as changes. **Choose what to add, one by one…** lets you keep the preset's version of any scene or source.
+
+When the same scene or setting was changed two ways (on two computers), the rest still combines. Only that part needs an answer: the installation shows “The linked preset has an issue” and the Presets tab shows a number; **Sort it out…** shows both versions side by side.
 
 ## Where this preset stands
-Every tile shows where it stands:
-- **On this computer**: whether the linked OBS has changes the preset does not (press **Update preset from OBS**), or the preset has changes OBS does not (press **Apply to OBS…**), or they match. After **Get updates** the preset is newer than OBS, so this line tells you to apply it: getting updates only updates the preset, not OBS.
-- **On GitHub** (with the name it has there): whether they match, how many saves are not uploaded yet (**Upload**), or how many newer changes GitHub has (**Get updates**).
+The Presets tab is for making, importing, exporting and backing up presets. Every tile shows what is in it, which installations use it (**Used by**), and one GitHub line:
+- **GitHub** (with the name it has there): whether they match, how many saves are not uploaded yet, or how many newer changes GitHub has. **Sync with GitHub** gets what is new and uploads yours.
 - **Home** shows the same things for all your presets at once, plus how much space they take and what needs a look.
 
 ## Export: a file, or only the extras
