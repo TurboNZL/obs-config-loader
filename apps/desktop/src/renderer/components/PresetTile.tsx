@@ -5,6 +5,7 @@ import { Chip, Choice, Field, IconButton, KIND_LABEL, KindPanel, Message, plural
 import { Icon } from './Icon'
 import { DiffView, friendlyFile } from './DiffView'
 import { ExportPanel } from './ExportPanel'
+import { MergePanel } from './MergePanel'
 import { StoragePanel } from './StoragePanel'
 import { Details, RenameOnline, type Msg } from './PresetDetails'
 import { OwnerPick } from './OwnerPick'
@@ -32,6 +33,7 @@ export function PresetTile({ repo, installs, gh, refresh, patch, apply, go, noti
   const [details, setDetails] = useState<ChangeDetail[] | undefined>()
   const [pending, setPending] = useState<string[] | null>(null)
   const [showDiff, setShowDiff] = useState(false)
+  const [merging, setMerging] = useState(false)
   const [linking, setLinking] = useState(false)
   const [linkTo, setLinkTo] = useState('')
   const [ghName, setGhName] = useState(repo.name.replace(/^obs-config-/i, ''))
@@ -314,6 +316,7 @@ export function PresetTile({ repo, installs, gh, refresh, patch, apply, go, noti
               <div>
                 <button className="btn btn-ghost px-2 py-0.5 text-xs inline-flex items-center gap-1" aria-expanded={showDiff} onClick={() => setShowDiff(!showDiff)}><Icon name="diff" size={13} /> {showDiff ? 'Hide what changed' : 'See what changed'}</button>
                 {showDiff && unsync && <p className="text-xs text-muted mt-1">In this list, + is in OBS and not in the preset; − is in the preset and not in OBS.</p>}
+                <button className="btn btn-ghost px-2 py-0.5 text-xs inline-flex items-center gap-1 ml-1" onClick={() => setMerging(true)}><Icon name="check" size={13} /> Choose one by one…</button>
                 {showDiff && <div className="mt-1"><DiffView details={details} files={live ?? []} /></div>}
               </div>
               )}
@@ -504,6 +507,7 @@ export function PresetTile({ repo, installs, gh, refresh, patch, apply, go, noti
               <button className="btn px-3 py-1.5" disabled={busy} onClick={() => apply(repo.path, linkedId)}>Review before applying…</button>
               {linkedId && <button className="btn px-3 py-1.5" disabled={busy} onClick={() => { setOpen(false); void applyNow(linkedId) }}>Replace OBS with this preset</button>}
               {linkedId && <button className="btn px-3 py-1.5" disabled={busy} onClick={() => { setOpen(false); save(false) }}>Only save OBS into the preset</button>}
+              {linkedId && <button className="btn px-3 py-1.5" disabled={busy} onClick={() => { setOpen(false); setMerging(true) }}>Choose what to save, one by one…</button>}
             </div>
             <p className="text-xs text-muted">The tile’s Sync does the right thing for everyday use. These two force one direction: the first makes OBS match the preset (what OBS has that the preset lacks is lost, replaced files are backed up), the second updates just the preset.</p>
           </section>
@@ -527,6 +531,7 @@ export function PresetTile({ repo, installs, gh, refresh, patch, apply, go, noti
         </div>,
         document.body
       )}
+      {merging && linkedId && <MergePanel path={repo.path} installId={linkedId} obsName={obsName} onClose={() => setMerging(false)} onDone={(text, tone) => { setMsg({ tone, text }); void check(); void loadOverview(); void refresh() }} />}
     </section>
   )
 }

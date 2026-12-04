@@ -3,7 +3,7 @@ import * as nodePath from 'node:path'
 import { readBundleDir, serializeManifest } from './bundleIO.js'
 import { slug } from './export.js'
 import { setIni } from './ini.js'
-import { renameActive } from './userconfig.js'
+import { readActive, renameActive } from './userconfig.js'
 import { variantsPathFor, type VariantsFile } from './variants.js'
 import { sourceKeyOf } from './import.js'
 import { isPlatformSpecific } from './sources.js'
@@ -245,6 +245,30 @@ export function replacePathInObs(configDir: string, from: string, to: string): n
 export const obsHasLayout = (configDir: string, name: string) => fs.existsSync(nodePath.join(configDir, 'basic', 'scenes', fileSafe(name) + '.json'))
 export const obsHasOutput = (configDir: string, name: string) => fs.existsSync(nodePath.join(configDir, 'basic', 'profiles', fileSafe(name)))
 
+/**
+ * Delete a scene layout from an OBS settings folder, by its exact file name (two layouts can show the same name inside OBS).
+ * OBS must be closed. The layout OBS opens with cannot be deleted: choose another one in OBS first. Returns false when it is not there.
+ */
+export function removeLayoutFromObs(configDir: string, fileName: string): boolean {
+  const file = nodePath.join(configDir, 'basic', 'scenes', fileSafe(fileName) + '.json')
+  if (!fs.existsSync(file)) return false
+  const a = readActive(configDir)
+  if (a.collectionFile === fileSafe(fileName)) throw new RenameError(`OBS opens with the scene layout “${fileName}”. Choose another one in OBS first, then remove this one.`)
+  fs.rmSync(file, { force: true })
+  fs.rmSync(file + '.bak', { force: true })
+  return true
+}
+
+/** Delete output settings (an OBS profile folder) from an OBS settings folder, by exact folder name. OBS must be closed. */
+export function removeOutputFromObs(configDir: string, dirName: string): boolean {
+  const dir = nodePath.join(configDir, 'basic', 'profiles', fileSafe(dirName))
+  if (!fs.existsSync(dir)) return false
+  const a = readActive(configDir)
+  if (a.profileDir === fileSafe(dirName)) throw new RenameError(`OBS opens with the output settings “${dirName}”. Choose other ones in OBS first, then remove these.`)
+  fs.rmSync(dir, { recursive: true, force: true })
+  return true
+}
+
 /** Take a scene layout out of the preset (its files too). The preset must keep at least one. OBS itself is not touched. */
 export function removeSceneLayout(dir: string, id: string): string[] {
   const b = readBundleDir(dir, { keepMissing: true })
@@ -254,6 +278,7 @@ export function removeSceneLayout(dir: string, id: string): string[] {
   fs.rmSync(nodePath.join(dir, c.file), { force: true })
   fs.rmSync(nodePath.join(dir, variantsPathFor(c.file)), { force: true })
   b.manifest.collections = b.manifest.collections.filter((x) => x.id !== id)
+  b.manifest.variables = b.manifest.variables.filter((v) => !('target' in v && typeof v.target === 'string' && v.target.startsWith(c.file + '#')))
   if (b.manifest.activeCollection === id) b.manifest.activeCollection = b.manifest.collections[0].id
   writeManifest(dir, b.manifest)
   return ['manifest.json', c.file]
@@ -267,6 +292,8 @@ export function removeOutputSetting(dir: string, id: string): string[] {
   if (b.manifest.profiles.length <= 1) throw new RenameError('A preset needs at least one set of output settings, so the last one cannot be removed.')
   fs.rmSync(nodePath.join(dir, p.dir), { recursive: true, force: true })
   b.manifest.profiles = b.manifest.profiles.filter((x) => x.id !== id)
+  // keys and paths that pointed into the removed folder go with it
+  b.manifest.variables = b.manifest.variables.filter((v) => !('target' in v && typeof v.target === 'string' && v.target.startsWith(p.dir + '/')))
   if (b.manifest.activeProfile === id) b.manifest.activeProfile = b.manifest.profiles[0].id
   writeManifest(dir, b.manifest)
   return ['manifest.json', p.dir]
