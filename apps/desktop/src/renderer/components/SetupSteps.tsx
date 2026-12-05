@@ -9,7 +9,7 @@ type Run = { id: string; lines: string[]; done: boolean; exitCode?: number | nul
  * What a preset can do for you beyond OBS settings: set up the program it needs, run its own installer. Nobody opens a terminal: each
  * step is a button, shown in words first. Nothing runs by itself, because a preset can come from anyone.
  */
-export function SetupSteps({ presetPath, authoring, onChanged, title, card }: { presetPath: string; authoring?: boolean; onChanged?: () => void; title?: string; /** Show it as a card of its own, and show nothing at all when there are no steps (no empty card). */ card?: boolean }) {
+export function SetupSteps({ presetPath, authoring, onChanged, title, card, installId }: { /** The OBS the steps are used with (its folders go into `{{obs}}`). */ installId?: string; presetPath: string; authoring?: boolean; onChanged?: () => void; title?: string; /** Show it as a card of its own, and show nothing at all when there are no steps (no empty card). */ card?: boolean }) {
   const [steps, setSteps] = useState<SetupStepInfo[] | null>(null)
   const [folders, setFolders] = useState<string[]>([])
   const [run, setRun] = useState<Run | null>(null)
@@ -19,13 +19,13 @@ export function SetupSteps({ presetPath, authoring, onChanged, title, card }: { 
   const tabs = useScriptTabs()
   const [presetName, setPresetName] = useState('')
 
-  const load = async () => { const r = await window.obsLoader.setup.plan(presetPath); setSteps(r.steps); setFolders(r.folders); setPresetName(r.name ?? '') }
+  const load = async () => { const r = await window.obsLoader.setup.plan(presetPath, installId); setSteps(r.steps); setFolders(r.folders); setPresetName(r.name ?? '') }
   useEffect(() => { void load(); return () => window.clearTimeout(timer.current) }, [presetPath]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const start = async (s: SetupStepInfo) => {
     setError(null)
-    if (s.mode === 'tab') { const err = await tabs.open(presetPath, s.id, s.tab ?? s.title, presetName || s.title); if (err) setError(err); else onChanged?.(); return }
-    const r = await window.obsLoader.setup.run(presetPath, s.id)
+    if (s.mode === 'tab') { const err = await tabs.open(presetPath, s.id, s.tab ?? s.title, presetName || s.title, installId); if (err) setError(err); else onChanged?.(); return }
+    const r = await window.obsLoader.setup.run(presetPath, s.id, installId)
     if (!r.ok) { setError(r.error); return }
     const state: Run = { id: s.id, lines: [], done: false }
     setRun(state)

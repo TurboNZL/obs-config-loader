@@ -9,7 +9,10 @@ import { ControlTabButtons } from '../components/SetupSteps'
 import { Icon } from '../components/Icon'
 import { friendlyFile } from '../components/DiffView'
 import { applyPresetTo } from '../lib/applyPreset'
+import { Masonry } from '../components/Masonry'
 import { Details } from '../components/PresetDetails'
+import { StoragePanel } from '../components/StoragePanel'
+import { SetupSteps } from '../components/SetupSteps'
 
 export function InstallsPage({ installs, refresh, go, applyRepo }: {
   applyRepo: (dir: string, installId?: string) => void
@@ -45,9 +48,9 @@ export function InstallsPage({ installs, refresh, go, applyRepo }: {
           No OBS found in the usual places. Install OBS Studio, or add one that lives in its own folder below.
         </Message>
       )}
-      <div className="columns-1 min-[820px]:columns-2 min-[1500px]:columns-3 gap-4">
+      <Masonry>
         {installs?.map((i) => <InstallCard key={i.id} i={i} presets={presets} refresh={changed} go={go} applyRepo={applyRepo} tick={tick} />)}
-      </div>
+      </Masonry>
       <div className="flex gap-2">
         <button className="btn px-3 py-1.5" onClick={addPortable}>Add OBS from a folder…</button>
         <button className="btn btn-ghost px-3 py-1.5" onClick={() => void reread()}>Refresh</button>
@@ -147,7 +150,7 @@ function InstallCard({ i, presets, refresh, go, applyRepo, tick }: { i: InstallI
     : `Up to date with “${i.presetName}”.`
 
   return (
-    <section className="card p-4 space-y-3 min-w-0 mb-4 break-inside-avoid" aria-label={`Installation ${i.label}`}>
+    <section className="card p-4 space-y-3 min-w-0" aria-label={`Installation ${i.label}`}>
       <div className="flex items-center gap-2">
         <Icon name="monitor" size={18} className="text-muted shrink-0" />
         <h2 className="bt-panel-title font-semibold min-w-0 truncate flex-1" title={i.label}>{i.label}</h2>
@@ -229,6 +232,8 @@ function InstallCard({ i, presets, refresh, go, applyRepo, tick }: { i: InstallI
               <div className="space-y-1"><h3 className="text-sm font-semibold">Everything at once</h3><p className="text-xs text-muted">Replaces what this OBS has with the preset’s version.</p><button className="btn btn-accent px-3 py-1.5" disabled={updating || i.running} onClick={() => { setManaging(false); void updateFromPreset() }}>Replace this OBS with the preset</button></div>
               <div className="space-y-1"><h3 className="text-sm font-semibold">Look first</h3><p className="text-xs text-muted">Go through what would change, and answer anything it needs, before anything is put in.</p><button className="btn px-3 py-1.5" onClick={() => { setManaging(false); applyRepo(i.presetPath!, i.id) }}>Review before applying…</button></div>
             </div>) }] : [{ id: 'apply', label: 'Bring a preset in', icon: 'download' as const, content: <div className="space-y-2"><p className="text-sm text-muted">Link a preset first, or apply a setup file.</p><button className="btn px-3 py-1.5" onClick={() => go('import', i.id)}>Apply a setup file here…</button></div> }]),
+          ...(i.presetPath && presetRepo ? [{ id: 'shares', label: 'What goes in the preset', icon: 'drive' as const, content: <InstallShares repo={presetRepo} /> }] : []),
+          ...(i.presetPath ? [{ id: 'controltabs', label: 'Control tabs', icon: 'play' as const, content: <SetupSteps presetPath={i.presetPath} installId={i.id} authoring /> }] : []),
           ...(i.presetPath && presetRepo ? [{ id: 'needs', label: 'What it needs', icon: 'check' as const, content: <Details repo={presetRepo} installId={i.id} refresh={refresh} obsNote notify={(m) => setAdded(m)} part="needs" /> }] : []),
           { id: 'start', label: 'Starting', icon: 'play', content: (
             <div className="space-y-3">
@@ -260,6 +265,14 @@ function InstallCard({ i, presets, refresh, go, applyRepo, tick }: { i: InstallI
       )}
     </section>
   )
+}
+
+/** What an OBS puts in its preset (the parts it adds when you press "Add my changes"). */
+function InstallShares({ repo }: { repo: RepoInfo }) {
+  const [ov, setOv] = useState<Awaited<ReturnType<typeof window.obsLoader.presets.overview>> | null>(null)
+  const load = () => window.obsLoader.presets.overview(repo.path).then(setOv).catch(() => setOv(null))
+  useEffect(() => { void load() }, [repo.path]) // eslint-disable-line react-hooks/exhaustive-deps
+  return ov ? <StoragePanel repo={repo} ov={ov} side="install" changed={load} /> : <p className="text-sm text-muted">Looking…</p>
 }
 
 /** Make another OBS with its own settings and plugins (e.g. a light one for everyday and one with heavy plugins). */

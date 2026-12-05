@@ -65,11 +65,3 @@ input[type="checkbox"].kind-store { accent-color: hsl(var(--k-store)) !important
 /* a popup over the whole window, but never over the theme-drawn title bar */
 .modal-backdrop { position: fixed; left: 0; right: 0; bottom: 0; top: var(--wf-h, 0px); overscroll-behavior: contain; }
 
-/* A preset with its own colours: the theme's derived values (card, button and field colours) are worked out once at the top of the page, so they
-   have to be worked out again inside the element that changes the base colours, or nothing visibly changes. */
-[data-theme][aria-label^="Preset "] {
-  --card-bg: hsl(var(--surface)); --card-border: 1px solid hsl(var(--line));
-  --btn-bg: hsl(var(--raised)); --btn-accent-bg: hsl(var(--accent)); --btn-accent-fg: hsl(var(--accent-fg)); --btn-accent-hover-bg: hsl(var(--accent)); --ghost-hover-bg: hsl(var(--raised));
-  --in-bg: hsl(var(--raised)); --in-border: 1px solid hsl(var(--line)); --in-hover-border: hsl(var(--line)); --in-focus-border: hsl(var(--accent));
-  color: hsl(var(--fg));
-}
