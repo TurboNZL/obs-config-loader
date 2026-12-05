@@ -61,7 +61,6 @@ const bundlePath = path.join(root, 'test.obsbundle')
 
   // Import into the portable one
   await page.click('section[aria-label^="Installation"]:has-text("added by you") >> button:has-text("Manage")')
-  await page.click('div[role="dialog"] [role="tab"]:has-text("Bring a preset in")')
   await page.click('div[role="dialog"] >> text=Apply a setup file here')
   await app.evaluate(({ dialog }, p) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [p] }) }, bundlePath)
   await page.click('button:has-text("Choose a file")')

@@ -425,11 +425,15 @@ export function exportBundle(opts: ExportOptions): Bundle {
   const used = { sources: new Set<string>(), filters: new Set<string>(), transitions: new Set<string>() }
   let sourceNames: string[] = []
   try { sourceNames = fs.readdirSync(scenesDir).filter((f) => f.endsWith('.json')).sort() } catch { /* none */ }
+  // Two scene collections can show the same name. Leaving one out is then by its exact file name, never by the shared name (that left out both).
+  const shownCount = new Map<string, number>()
+  for (const file of sourceNames) { const n = readJson(nodePath.join(scenesDir, file))?.name; if (typeof n === 'string') shownCount.set(n, (shownCount.get(n) ?? 0) + 1) }
+  const leftOut = (file: string, j: { name?: unknown }) => !!ex.collections?.includes(file.replace(/\.json$/, '')) || (typeof j.name === 'string' && shownCount.get(j.name) === 1 && !!ex.collections?.includes(j.name))
   // scripts that need the files around them are found first, so every path inside their folder is kept relative to it
   if (!ex.scripts) {
     for (const file of sourceNames) {
       const j = readJson(nodePath.join(scenesDir, file))
-      if (!j || ex.collections?.includes(file.replace(/\.json$/, '')) || (typeof j.name === 'string' && ex.collections?.includes(j.name))) continue
+      if (!j || leftOut(file, j)) continue
       if (opts.collections && !opts.collections.includes(file.replace(/\.json$/, ''))) continue
       for (const s of Array.isArray(j.modules?.['scripts-tool']) ? j.modules['scripts-tool'] : []) if (typeof s?.path === 'string') col.addScript(s.path)
     }
@@ -443,7 +447,7 @@ export function exportBundle(opts: ExportOptions): Bundle {
     // OBS makes an empty "Untitled" layout of its own on first start. It is not part of anyone's setup, and the person cannot see or delete it
     // from this app, so it must never show up as a change or be copied into a preset.
     if (isBlankDefault(json)) continue
-    if (ex.collections?.includes(name) || (typeof json.name === 'string' && ex.collections?.includes(json.name))) continue
+    if (leftOut(file, json)) continue
     if (ex.scripts && json.modules && typeof json.modules === 'object') { json.modules = { ...json.modules }; delete json.modules['scripts-tool'] }
     const u = usedIds(json)
     u.sources.forEach((x) => used.sources.add(x)); u.filters.forEach((x) => used.filters.add(x)); u.transitions.forEach((x) => used.transitions.add(x))

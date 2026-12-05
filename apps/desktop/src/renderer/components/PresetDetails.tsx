@@ -55,7 +55,7 @@ export function Details({ repo, installId, refresh, obsNote, notify, part }: { r
   return (
     <div className="space-y-4">
       {show('names') && <div>
-        <h3 className="font-semibold text-sm">Names</h3>
+        <h3 className="font-semibold text-sm">Rename or remove</h3>
         <p className="text-xs text-muted mb-1">Renaming here changes the name in the preset and, if your OBS has the same thing, in OBS too{obsNote ? ' (OBS must be closed for that)' : ''}.</p>
         <RenameRow label="Preset" value={repo.name} onRename={rename({ kind: 'preset' })} />
         {d.layouts.map((l) => (
@@ -63,7 +63,12 @@ export function Details({ repo, installId, refresh, obsNote, notify, part }: { r
             <RenameRow label="Scene collection" value={l.name} onRename={rename({ kind: 'layout', id: l.id })} />
             {d.layouts.filter((x) => x.name === l.name).length > 1 && <p className="text-xs text-muted pl-1">Another scene collection has this same name. This one is “{l.id}” ({l.scenes.length} scenes, {l.sources.length} sources).</p>}
             <RemovePart repo={repo} installId={installId} kind="layout" id={l.id} name={l.name} refresh={refresh} notify={notify} load={load} />
-            {l.scenes.length > 0 && l.scenes.map((s) => <RenameRow key={'s' + s} indent label="Scene" value={s} onRename={rename({ kind: 'scene', layoutId: l.id, from: s })} />)}
+            {l.scenes.length > 0 && (
+              <details className="pl-4 text-sm">
+                <summary className="cursor-pointer text-muted">{l.scenes.length} scenes</summary>
+                {l.scenes.map((s) => <RenameRow key={'s' + s} indent label="Scene" value={s} onRename={rename({ kind: 'scene', layoutId: l.id, from: s })} />)}
+              </details>
+            )}
             {l.sources.length > 0 && (
               <details className="pl-4 text-sm">
                 <summary className="cursor-pointer text-muted">{l.sources.length} sources (images, captures, browsers…)</summary>

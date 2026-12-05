@@ -1471,9 +1471,10 @@ function registerIpc() {
     const own = localMediaLocations(p, m)
     const layouts = m.collections.map((c) => {
       const n = listNames(p, c.id)
-      return { id: c.id, name: c.name, scenes: n.scenes.length, sources: n.sources.length, local: !ex.collections?.includes(c.name), cloud: !skip.layouts?.includes(c.id) }
+      const key = c.fileName ?? c.name
+      return { id: c.id, name: c.name, key, scenes: n.scenes.length, sources: n.sources.length, local: !ex.collections?.includes(key) && !(ex.collections?.includes(c.name) && m.collections.filter((o) => o.name === c.name).length === 1), cloud: !skip.layouts?.includes(c.id) }
     })
-    const outputs = m.profiles.map((x) => ({ id: x.id, name: x.name, local: !ex.profiles?.includes(x.name), cloud: !skip.outputs?.includes(x.id) }))
+    const outputs = m.profiles.map((x) => ({ id: x.id, name: x.name, key: x.dirName ?? x.name, local: !ex.profiles?.includes(x.dirName ?? x.name), cloud: !skip.outputs?.includes(x.id) }))
     const scriptNames = [...m.assets.filter((a) => a.role === 'script').map((a) => a.filename), ...scriptFolderNames(m)]
     const rc = b.files.has(WEBSOCKET_FILE)
     const keyCount = Object.keys(readLocalKeys(p)).length

@@ -106,12 +106,12 @@ export function StoragePanel({ repo, ov, changed }: { repo: RepoInfo; ov: Preset
         <tbody>
           {ov.layouts.map((l) => (
             <Row busy={busy} key={'l' + l.id} icon="grid" label={l.name} aria={`scene collection ${l.name}`} note={`scene collection · ${l.scenes} scenes`} local={l.local} cloudOn={l.cloud}
-              onLocal={(on) => run(() => exclude('collections', l.name, on), 'Changed. It applies the next time you update this preset from OBS.')}
+              onLocal={(on) => run(() => exclude('collections', l.key, on), 'Changed. It applies the next time you update this preset from OBS.')}
               onCloud={(on) => cloud({ layouts: flip(skippedLayouts, l.id, on) })} />
           ))}
           {ov.outputs.map((o) => (
             <Row busy={busy} key={'o' + o.id} icon="settings" label={o.name} aria={`profile ${o.name}`} note="profile" local={o.local} cloudOn={o.cloud}
-              onLocal={(on) => run(() => exclude('profiles', o.name, on), 'Changed. It applies the next time you update this preset from OBS.')}
+              onLocal={(on) => run(() => exclude('profiles', o.key, on), 'Changed. It applies the next time you update this preset from OBS.')}
               onCloud={(on) => cloud({ outputs: flip(skippedOutputs, o.id, on) })} />
           ))}
           {(ov.scripts.names.length > 0 || !ov.scripts.local) && (

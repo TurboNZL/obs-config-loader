@@ -227,14 +227,15 @@ function InstallCard({ i, presets, refresh, go, applyRepo, tick }: { i: InstallI
                 <button className="btn px-3 py-1.5" onClick={() => { setManaging(false); setPicking(true) }}>{i.presetPath ? 'Change preset…' : 'Link to a preset…'}</button>
                 {i.presetPath && <button className="btn btn-ghost px-3 py-1.5" onClick={() => void choosePreset(null)}>Unlink</button>}
               </div>
-              <div className="space-y-1"><h3 className="text-sm font-semibold">Make a new preset from this OBS</h3><p className="text-xs text-muted">Choose what to include, where to keep it and whether to back it up online.</p><button className="btn px-3 py-1.5" disabled={!i.configExists} onClick={() => go('presets', i.id)}>Make a preset from this…</button></div>
+              {i.presetPath ? (
+                <>
+                  <div className="space-y-1 border-t border-line pt-3"><h3 className="text-sm font-semibold">Put the preset into this OBS</h3><p className="text-xs text-muted">Replaces what this OBS has with the preset’s version. OBS has to be closed.</p><div className="flex gap-2 flex-wrap"><button className="btn btn-accent px-3 py-1.5" disabled={updating || i.running} onClick={() => { setManaging(false); void updateFromPreset() }}>Replace this OBS with the preset</button><button className="btn px-3 py-1.5" onClick={() => { setManaging(false); applyRepo(i.presetPath!, i.id) }}>Review before applying…</button></div></div>
+                </>
+              ) : (
+                <div className="space-y-1 border-t border-line pt-3"><h3 className="text-sm font-semibold">Apply a setup file</h3><p className="text-xs text-muted">Link a preset first, or apply a setup file.</p><button className="btn px-3 py-1.5" onClick={() => go('import', i.id)}>Apply a setup file here…</button></div>
+              )}
+              <div className="space-y-1 border-t border-line pt-3"><h3 className="text-sm font-semibold">Make a new preset from this OBS</h3><p className="text-xs text-muted">Choose what to include, where to keep it and whether to back it up online.</p><button className="btn px-3 py-1.5" disabled={!i.configExists} onClick={() => go('presets', i.id)}>Make a preset from this…</button></div>
             </div>) },
-          ...(i.presetPath ? [{ id: 'apply', label: 'Bring the preset in', icon: 'download' as const, content: (
-            <div className="space-y-4">
-              <p className="text-sm">Put <strong>{i.presetName}</strong> into this OBS. OBS has to be closed.</p>
-              <div className="space-y-1"><h3 className="text-sm font-semibold">Everything at once</h3><p className="text-xs text-muted">Replaces what this OBS has with the preset’s version.</p><button className="btn btn-accent px-3 py-1.5" disabled={updating || i.running} onClick={() => { setManaging(false); void updateFromPreset() }}>Replace this OBS with the preset</button></div>
-              <div className="space-y-1"><h3 className="text-sm font-semibold">Look first</h3><p className="text-xs text-muted">Go through what would change, and answer anything it needs, before anything is put in.</p><button className="btn px-3 py-1.5" onClick={() => { setManaging(false); applyRepo(i.presetPath!, i.id) }}>Review before applying…</button></div>
-            </div>) }] : [{ id: 'apply', label: 'Bring a preset in', icon: 'download' as const, content: <div className="space-y-2"><p className="text-sm text-muted">Link a preset first, or apply a setup file.</p><button className="btn px-3 py-1.5" onClick={() => go('import', i.id)}>Apply a setup file here…</button></div> }]),
           ...(i.presetPath && presetRepo ? [{ id: 'shares', label: 'What it takes from the preset', icon: 'drive' as const, content: <InstallTakes repo={presetRepo} install={i} refresh={refresh} /> }] : []),
           ...(i.presetPath ? [{ id: 'controltabs', label: 'Control tabs', icon: 'play' as const, content: <SetupSteps presetPath={i.presetPath} installId={i.id} authoring onChanged={() => setTabsTick((n) => n + 1)} /> }] : []),
           ...(i.presetPath && presetRepo ? [{ id: 'needs', label: 'What it needs', icon: 'check' as const, content: <Details repo={presetRepo} installId={i.id} refresh={refresh} obsNote notify={(m) => setAdded(m)} part="needs" /> }] : []),
