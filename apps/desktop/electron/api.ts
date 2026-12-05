@@ -132,8 +132,8 @@ export type PullConflictChoice = 'abort' | 'keep-mine' | 'keep-theirs'
 export interface AppSettings { presetsRoot: string; defaultPresetsRoot: string; isDefault: boolean; rememberKeys: boolean; canStoreKeys: boolean }
 /** Where each part of a preset lives: always on this computer; on GitHub when `cloud`. */
 export interface PresetOverview {
-  layouts: { id: string; name: string; scenes: number; sources: number; local: boolean; cloud: boolean }[]
-  outputs: { id: string; name: string; local: boolean; cloud: boolean }[]
+  layouts: { id: string; name: string; /** The exact name OBS keeps it under (two can show the same name). */ key: string; scenes: number; sources: number; local: boolean; cloud: boolean }[]
+  outputs: { id: string; name: string; key: string; local: boolean; cloud: boolean }[]
   files: { id: string; filename: string; size: number; available: boolean; haveCopy: boolean; keepCopy: boolean; cloud: boolean; /** Kept in the big-file storage. */ stored: boolean; tooBigForGithub: boolean }[]
   scripts: { names: string[]; local: boolean; cloud: boolean }
   remoteControl: { present: boolean; local: boolean; cloud: boolean }
@@ -173,7 +173,7 @@ export interface PresetDetails {
   plugins: { name: string; version?: string; known: boolean }[]
   scripts: string[]
   remoteControl: boolean
-  layouts: { id: string; name: string; scenes: string[]; sources: string[] }[]
+  layouts: { id: string; name: string; /** The exact name OBS keeps it under (two can show the same name). */ key: string; scenes: string[]; sources: string[] }[]
   outputs: { id: string; name: string; /** Systems it was saved on (Windows, Linux, macOS). */ systems?: string[] }[]
 }
 export interface RenameRequest { path: string; installId?: string; kind: 'preset' | 'layout' | 'output' | 'scene'; id?: string; layoutId?: string; from?: string; to: string }

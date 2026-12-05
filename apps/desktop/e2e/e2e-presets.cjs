@@ -113,6 +113,7 @@ fs.writeFileSync(path.join(cfg, 'plugin_manager/modules.json'), JSON.stringify([
   check('profile renamed in the preset and in OBS', fs.existsSync(path.join(defaultRoot, 'Show/profiles/high-quality/basic.ini')) && fs.existsSync(path.join(cfg, 'basic/profiles/High quality/basic.ini')))
   check('the stream key stayed in OBS\'s profile', fs.readFileSync(path.join(cfg, 'basic/profiles/High quality/service.json'), 'utf8').includes('live_SECRET'))
 
+  await show.locator('summary:has-text("scene")').first().click()
   await rename('Scene', 'Scene', 'Starting')
   await show.locator('.bt-row:has(span:text-is("Starting"))').first().waitFor()
   const obsScene = fs.readFileSync(path.join(cfg, 'basic/scenes/Gameplay.json'), 'utf8')

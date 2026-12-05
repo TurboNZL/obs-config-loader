@@ -268,8 +268,7 @@ export function PresetTile({ repo, installs, gh, refresh, patch, apply, go, noti
         <ManagerDialog
           title={`Manage “${repo.name}”`} icon="layers" ariaLabel={`Manage ${repo.name}`} initial={managerTab} onClose={() => setOpen(false)}
           tabs={[
-            { id: 'contents', label: 'Contents', icon: 'layers', content: <div className="space-y-6"><Details repo={repo} installId={linkedId} refresh={refresh} obsNote notify={notify} part="names" /></div> },
-            { id: 'kept', label: 'Where parts are kept', icon: 'drive', content: <div className="space-y-6">{ov && <StoragePanel repo={repo} ov={ov} changed={async () => { await loadOverview(); await refresh() }} />}<Details repo={repo} installId={linkedId} refresh={refresh} obsNote notify={notify} part="location" /></div> },
+            { id: 'contents', label: 'Contents', icon: 'layers', content: <div className="space-y-6">{ov && <StoragePanel repo={repo} ov={ov} changed={async () => { await loadOverview(); await refresh() }} />}<Details repo={repo} installId={linkedId} refresh={refresh} obsNote notify={notify} part="names" /><Details repo={repo} installId={linkedId} refresh={refresh} obsNote notify={notify} part="location" /></div> },
             { id: 'online', label: 'Online backup', icon: 'cloud', content: <div className="space-y-4">{online ? <div className="space-y-2">
             <h3 className="font-semibold text-sm flex items-center gap-2"><Icon name="cloud" size={14} /> Online backup</h3>
             <Choice checked disabled={busy} onChange={(on) => !on && toggleOnline(false)} title="Back up online (GitHub)" help="Every save is uploaded automatically, so a copy is always on GitHub." />

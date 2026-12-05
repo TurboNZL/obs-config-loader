@@ -147,7 +147,7 @@ fs.writeFileSync(path.join(cfg, 'user.ini'), '[Basic]\nProfile=Main\nProfileDir=
 
   console.log('5. where each part is kept: untick GitHub for a layout, the file stays here and out of git')
   await t.locator('button[aria-label="Show details"]').click()
-  await page.locator('div[role="dialog"] [role="tab"]:has-text("Where")').click()
+  await page.locator('div[role="dialog"] [role="tab"]:has-text("Contents")').click()
   await t.locator('text=Where each part is kept').waitFor()
   await page.screenshot({ path: OUT + '/t3-storage.png', fullPage: true })
   const up = t.locator('input[aria-label="Upload scene collection Main to GitHub"]')
@@ -163,7 +163,7 @@ fs.writeFileSync(path.join(cfg, 'user.ini'), '[Basic]\nProfile=Main\nProfileDir=
   check('OBS still counts as matching (nothing looks changed)', true)
   await page.click('nav >> text=Presets')
   await t.locator('button[aria-label="Show details"]').click()
-  await page.locator('div[role="dialog"] [role="tab"]:has-text("Where")').click()
+  await page.locator('div[role="dialog"] [role="tab"]:has-text("Contents")').click()
   await up.click()
   await t.locator('text=Changed.').first().waitFor()
   check('ticking it again tracks it again', git(dir, 'ls-files').includes('collections/main.json'))
