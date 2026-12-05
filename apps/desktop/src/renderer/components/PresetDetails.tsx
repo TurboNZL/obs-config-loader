@@ -40,7 +40,7 @@ export function RenameRow({ label, value, onRename, indent }: { label?: string; 
   )
 }
 
-export function Details({ repo, installId, refresh, obsNote, notify }: { repo: RepoInfo; installId?: string; refresh: () => Promise<void>; obsNote: boolean; notify: (m: Msg) => void }) {
+export function Details({ repo, installId, refresh, obsNote, notify, part }: { repo: RepoInfo; installId?: string; refresh: () => Promise<void>; obsNote: boolean; notify: (m: Msg) => void; /** Show just one part (a tab of the manager); all of it when left out. */ part?: 'names' | 'needs' | 'translations' | 'location' | 'identity' }) {
   const [d, setD] = useState<PresetDetails | null>(null)
   const load = () => window.obsLoader.presets.details(repo.path).then(setD).catch(() => setD(null))
   useEffect(() => { void load() }, [repo.path, repo.status.commits]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -51,9 +51,10 @@ export function Details({ repo, installId, refresh, obsNote, notify }: { repo: R
     await refresh(); await load()
     return null
   }
+  const show = (x: NonNullable<typeof part>) => !part || part === x
   return (
     <div className="space-y-4">
-      <div>
+      {show('names') && <div>
         <h3 className="font-semibold text-sm">Names</h3>
         <p className="text-xs text-muted mb-1">Renaming here changes the name in the preset and, if your OBS has the same thing, in OBS too{obsNote ? ' (OBS must be closed for that)' : ''}.</p>
         <RenameRow label="Preset" value={repo.name} onRename={rename({ kind: 'preset' })} />
@@ -78,13 +79,13 @@ export function Details({ repo, installId, refresh, obsNote, notify }: { repo: R
             <RemovePart repo={repo} installId={installId} kind="output" id={o.id} name={o.name} refresh={refresh} notify={notify} load={load} />
           </div>
         ))}
-      </div>
+      </div>}
 
-      <Translations repo={repo} d={d} reload={load} />
-      <PresetIdentity repo={repo} refresh={refresh} />
-      <MoveIt repo={repo} refresh={refresh} notify={notify} />
+      {show('translations') && <Translations repo={repo} d={d} reload={load} />}
+      {show('identity') && <PresetIdentity repo={repo} refresh={refresh} />}
+      {show('location') && <MoveIt repo={repo} refresh={refresh} notify={notify} />}
 
-      <div>
+      {show('needs') && <div>
         <h3 className="font-semibold text-sm">What it needs</h3>
         <ul className="text-sm space-y-0.5">
           <li>{d.savedWithObs ? <>Saved with OBS {d.savedWithObs}.</> : <span className="text-muted">The OBS version was not recorded yet. It is added the next time you save.</span>}</li>
@@ -93,7 +94,7 @@ export function Details({ repo, installId, refresh, obsNote, notify }: { repo: R
           {d.scripts.map((s) => <li key={s}>Script: {s} (kept with the preset)</li>)}
           {d.remoteControl && <li>OBS remote-control settings (WebSocket) are kept with the preset.</li>}
         </ul>
-      </div>
+      </div>}
     </div>
   )
 }

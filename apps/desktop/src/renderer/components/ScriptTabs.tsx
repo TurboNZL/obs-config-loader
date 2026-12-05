@@ -19,7 +19,7 @@ export interface ScriptTab {
 type Block = Record<string, any>
 interface Screen { id: string; title: string; sub?: string; blocks: Block[]; buttons: { id: string; label: string; primary?: boolean; disabled?: boolean }[]; wait: boolean }
 
-export const ScriptTabsContext = createContext<{ open: (presetPath: string, stepId: string, kind: string, preset: string) => Promise<string | null> }>({ open: async () => null })
+export const ScriptTabsContext = createContext<{ open: (presetPath: string, stepId: string, kind: string, preset: string, installId?: string) => Promise<string | null> }>({ open: async () => null })
 export const useScriptTabs = () => useContext(ScriptTabsContext)
 
 /** Fold one message from a script into the tab's state. */

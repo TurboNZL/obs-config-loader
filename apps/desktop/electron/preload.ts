@@ -19,6 +19,8 @@ const api: Api = {
     getLaunch: (id) => call('installs:getLaunch', id),
     setLaunch: (id, o) => call('installs:setLaunch', id, o),
     launch: (id) => call('installs:launch', id),
+    systemOptions: () => call('obs:systemOptions'),
+    systemInstall: (o) => call('obs:systemInstall', o),
     updateInfo: (id) => call('obs:updateInfo', id),
     update: (id) => call('obs:update', id),
     onUpdateProgress: (cb) => {
@@ -73,7 +75,7 @@ const api: Api = {
     serve: (port) => call('tailscale:serve', port),
   },
   script: {
-    start: (p, id, label) => call('script:start', p, id, label),
+    start: (p, id, label, installId) => call('script:start', p, id, label, installId),
     send: (id, msg) => call('script:send', id, msg),
     stop: (id) => call('script:stop', id),
     onEvent: (cb) => {
@@ -83,10 +85,11 @@ const api: Api = {
     },
   },
   setup: {
-    plan: (p) => call('setup:plan', p),
-    run: (p, id) => call('setup:run', p, id),
+    plan: (p, installId) => call('setup:plan', p, installId),
+    run: (p, id, installId) => call('setup:run', p, id, installId),
     poll: (runId, from) => call('setup:poll', runId, from),
     add: (p, s) => call('setup:add', p, s),
+    setPin: (p, id, pin) => call('setup:setPin', p, id, pin),
     remove: (p, id) => call('setup:remove', p, id),
   },
   github: {

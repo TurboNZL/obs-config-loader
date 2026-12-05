@@ -81,7 +81,7 @@ describe('setup steps in a preset', () => {
 })
 
 describe('running a step', () => {
-  const step = (program: string, args: string[], mode: 'wait' | 'open' = 'wait') => ({ id: 's', title: 's', mode, optional: false, fingerprint: 'x', command: { program, args, cwd: tmp } })
+  const step = (program: string, args: string[], mode: 'wait' | 'open' = 'wait') => ({ id: 's', title: 's', mode, optional: false, pin: false, fingerprint: 'x', command: { program, args, cwd: tmp } })
   const PY = process.platform === 'win32' ? 'python' : 'python3'
 
   it('shows what it prints and reports how it ended', async () => {

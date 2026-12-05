@@ -34,3 +34,17 @@ describe('OBS updates', () => {
     fs.rmSync(root, { recursive: true, force: true })
   })
 })
+
+import { systemInstallOptions } from '../src/obsupdate.js'
+describe('systemInstallOptions', () => {
+  it('offers only what this computer has, flatpak first, and needs no terminal', () => {
+    const o = systemInstallOptions('linux', (p) => ['flatpak', 'apt-get', 'pkexec'].includes(p))
+    expect(o.map((x) => x.id)).toEqual(['flatpak', 'apt'])
+    expect(o[0].steps[1].args).toContain('com.obsproject.Studio')
+    expect(o[1].steps[0].program).toBe('pkexec')
+  })
+  it('offers nothing when there is no way, and nothing on Windows', () => {
+    expect(systemInstallOptions('linux', () => false)).toEqual([])
+    expect(systemInstallOptions('win32', () => true)).toEqual([])
+  })
+})

@@ -56,3 +56,21 @@ export async function updatePortableObs(root: string, onProgress: (text: string,
     return rel.version
   } finally { fs.rmSync(tmp, { recursive: true, force: true }) }
 }
+
+export interface SystemInstallOption { id: 'flatpak' | 'apt' | 'dnf' | 'snap' | 'brew'; label: string; explain: string; /** Run one after the other; stops at the first that fails. */ steps: { program: string; args: string[] }[] }
+
+/** Ways to install OBS with the system's own tools on this computer, in the order to offer them. `has` says whether a program exists. Nothing needs a terminal: permission is asked by the system itself (pkexec). */
+export function systemInstallOptions(platform: NodeJS.Platform, has: (program: string) => boolean): SystemInstallOption[] {
+  const out: SystemInstallOption[] = []
+  if (platform === 'linux') {
+    if (has('flatpak')) out.push({ id: 'flatpak', label: 'Flatpak (recommended)', explain: 'Installs OBS from Flathub for you only (no password). It keeps its settings in its own place.', steps: [
+      { program: 'flatpak', args: ['remote-add', '--user', '--if-not-exists', 'flathub', 'https://dl.flathub.org/repo/flathub.flatpakrepo'] },
+      { program: 'flatpak', args: ['install', '--user', '-y', 'flathub', 'com.obsproject.Studio'] }] })
+    if (has('apt-get') && has('pkexec')) out.push({ id: 'apt', label: 'System package (apt)', explain: 'Installs OBS Studio for everyone on this computer. Your system asks for your password.', steps: [{ program: 'pkexec', args: ['apt-get', 'install', '-y', 'obs-studio'] }] })
+    if (has('dnf') && has('pkexec')) out.push({ id: 'dnf', label: 'System package (dnf)', explain: 'Installs OBS Studio for everyone on this computer. Your system asks for your password. (OBS is in the RPM Fusion repository on Fedora.)', steps: [{ program: 'pkexec', args: ['dnf', 'install', '-y', 'obs-studio'] }] })
+    if (has('snap') && has('pkexec')) out.push({ id: 'snap', label: 'Snap', explain: 'Installs the OBS snap. Your system asks for your password.', steps: [{ program: 'pkexec', args: ['snap', 'install', 'obs-studio'] }] })
+  } else if (platform === 'darwin') {
+    if (has('brew')) out.push({ id: 'brew', label: 'Homebrew', explain: 'Installs OBS with Homebrew.', steps: [{ program: 'brew', args: ['install', '--cask', 'obs'] }] })
+  }
+  return out
+}

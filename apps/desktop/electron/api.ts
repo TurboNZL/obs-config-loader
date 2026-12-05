@@ -101,7 +101,7 @@ export type UpdateState = {
 
 export interface GitState { available: boolean; help: GitInstallHelp; platform: string }
 export interface SetupStepInfo {
-  id: string; title: string; why?: string; mode: 'wait' | 'open' | 'tab'; tab?: string; optional: boolean
+  id: string; title: string; why?: string; mode: 'wait' | 'open' | 'tab'; tab?: string; optional: boolean; pin: boolean
   /** Exactly what will run, for the person to read. Absent when it cannot run here (then `problem` says why). */
   command?: { program: string; args: string[]; cwd: string }
   problem?: string
@@ -109,7 +109,7 @@ export interface SetupStepInfo {
   /** It was run before, but the step or the program it runs is different now. */
   changedSince: boolean
 }
-export interface NewSetupStep { title: string; why?: string; windows?: string; unix?: string; args?: string[]; open?: boolean; optional?: boolean }
+export interface NewSetupStep { title: string; why?: string; windows?: string; unix?: string; args?: string[]; open?: boolean; tab?: string; optional?: boolean; pin?: boolean }
 export interface SetupPoll { lines: string[]; done: boolean; exitCode?: number | null; message?: string }
 export interface RenamedFile { id: string; filename: string; from: string; to: string }
 export interface GithubState { connected: boolean; login?: string; /** Token is kept for this session only (no system keychain). */ sessionOnly?: boolean }
@@ -212,6 +212,8 @@ export interface Api {
     /** Start this OBS (any install that has a known way to start it). */
     launch(id: string): Promise<{ ok: boolean; message: string; command?: string }>
     /** Which version is installed, which is newest, and how this kind of OBS is updated. */
+    systemOptions(): Promise<{ id: string; label: string; explain: string }[]>
+    systemInstall(optionId: string): Promise<{ ok: true; message: string } | { ok: false; error: string }>
     updateInfo(id: string): Promise<{ ok: true; installed?: string; latest: string; newer?: boolean; method: string; explain: string } | { ok: false; error: string }>
     update(id: string): Promise<{ ok: true; message: string } | { ok: false; error: string }>
     onUpdateProgress(cb: (p: { text: string; done?: number; total?: number }) => void): () => void
@@ -269,19 +271,22 @@ export interface Api {
   }
   /** A script that draws its screens in a tab of the app. Events arrive through `onEvent`. */
   script: {
-    start(path: string, stepId: string, label: string): Promise<Done<{ id: string }>>
+    /** `installId`: the OBS the tab is for (an installation card); else the preset's first one. */
+    start(path: string, stepId: string, label: string, installId?: string): Promise<Done<{ id: string }>>
     send(id: string, msg: { t: 'submit'; id: string; button: string; values: Record<string, string | boolean> } | { t: 'closed' }): Promise<boolean>
     stop(id: string): Promise<void>
     onEvent(cb: (e: { id: string; msg: Record<string, any> }) => void): () => void
   }
   setup: {
     /** `folders`: the folder names this preset knows (what a step can point at with `{{var:NAME}}`). */
-    plan(path: string): Promise<{ steps: SetupStepInfo[]; folders: string[]; name?: string }>
+    plan(path: string, installId?: string): Promise<{ steps: SetupStepInfo[]; folders: string[]; name?: string }>
     /** Starts the step (never by itself: only when the person pressed the button). */
-    run(path: string, stepId: string): Promise<Done<{ runId: string }>>
+    run(path: string, stepId: string, installId?: string): Promise<Done<{ runId: string }>>
     poll(runId: string, from: number): Promise<SetupPoll>
     add(path: string, step: NewSetupStep): Promise<Done<object>>
+    setPin(path: string, stepId: string, pin: boolean): Promise<Done<object>>
     remove(path: string, stepId: string): Promise<Done<object>>
+    /** Show (or stop showing) a button for the step on the preset's tile and on the cards of the OBS that follow it. */
   }
   github: {
     state(): Promise<GithubState>

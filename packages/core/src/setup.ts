@@ -26,6 +26,8 @@ export interface SetupStep {
   tab?: string
   /** Offered but not needed (shown without the "needed" emphasis). */
   optional?: boolean
+  /** Also show a button for it on the preset's tile and on the cards of the OBS that follow the preset. */
+  pin?: boolean
 }
 
 const STEP_ID = /^[a-z0-9][a-z0-9-]{0,40}$/
@@ -48,7 +50,7 @@ export function setupSteps(m: Pick<Manifest, 'setup'>): SetupStep[] {
     if (!Object.keys(run).length) continue
     out.push({
       id: s.id, title: s.title.trim(), ...(typeof s.why === 'string' ? { why: s.why } : {}), run,
-      ...(typeof s.cwd === 'string' ? { cwd: s.cwd } : {}), ...(s.mode === 'open' ? { mode: 'open' as const } : s.mode === 'tab' ? { mode: 'tab' as const, ...(typeof s.tab === 'string' && s.tab.trim() ? { tab: s.tab.trim().slice(0, 24) } : {}) } : {}), ...(s.optional === true ? { optional: true } : {}),
+      ...(typeof s.cwd === 'string' ? { cwd: s.cwd } : {}), ...(s.mode === 'open' ? { mode: 'open' as const } : s.mode === 'tab' ? { mode: 'tab' as const, ...(typeof s.tab === 'string' && s.tab.trim() ? { tab: s.tab.trim().slice(0, 24) } : {}) } : {}), ...(s.optional === true ? { optional: true } : {}), ...(s.pin === true ? { pin: true } : {}),
     })
   }
   return out
@@ -74,6 +76,7 @@ export interface PlannedStep {
   mode: 'wait' | 'open' | 'tab'
   tab?: string
   optional: boolean
+  pin: boolean
   /** Exactly what would run, for the person to read. Absent when it cannot run here. */
   command?: { program: string; args: string[]; cwd: string }
   /** Why it cannot run here, in plain words. */
@@ -110,7 +113,7 @@ export function planSetup(manifest: Pick<Manifest, 'setup'>, ctx: SetupContext):
   const p = (ctx.platform === 'win32' ? nodePath.win32 : nodePath.posix) as typeof nodePath.posix
   const roots = [ctx.presetDir, ...Object.values(ctx.folders)].filter(Boolean)
   return setupSteps(manifest).map((s) => {
-    const base = { id: s.id, title: s.title, ...(s.why ? { why: s.why } : {}), mode: s.mode ?? 'wait', ...(s.tab ? { tab: s.tab } : {}), optional: !!s.optional } as const
+    const base = { id: s.id, title: s.title, ...(s.why ? { why: s.why } : {}), mode: s.mode ?? 'wait', ...(s.tab ? { tab: s.tab } : {}), optional: !!s.optional, pin: !!s.pin } as const
     const cmd = s.run[ctx.platform] ?? s.run.any
     if (!cmd) return { ...base, problem: 'This step is not needed on this kind of computer.', fingerprint: '' }
     const missing: string[] = []
