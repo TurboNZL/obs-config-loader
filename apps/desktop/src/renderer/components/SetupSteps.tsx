@@ -103,20 +103,61 @@ function AddStep({ presetPath, folders, onDone, canPin }: { canPin?: boolean; pr
   const [optional, setOptional] = useState(false)
   const [pin, setPin] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  /** First the file (chosen or suggested), then the few questions; by hand is the last resort. */
+  const [stage, setStage] = useState<'pick' | 'form'>('pick')
+  const [picked, setPicked] = useState<string | null>(null)
+  const [tips, setTips] = useState<{ label: string; file: string; variable?: string; rel: string }[]>([])
+  useEffect(() => { void window.obsLoader.setup.suggest(presetPath).then(setTips).catch(() => setTips([])) }, [presetPath])
+  /** Fill in what runs from a file: Python files run with the computer's Python, other files run as they are. */
+  const useFile = (where: string, file: string) => {
+    const name = file.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ')
+    if (!title) setTitle(name.charAt(0).toUpperCase() + name.slice(1))
+    if (/\.pyw?$/i.test(file)) { setWindows('{{python}}'); setUnix('{{python}}'); setArgs(where) }
+    else if (/\.(bat|cmd)$/i.test(file)) { setWindows(where); setUnix('') ; setArgs('') }
+    else { setUnix(where); setWindows(''); setArgs('') }
+    setPicked(file); setStage('form')
+  }
   const save = async () => {
     const r = await window.obsLoader.setup.add(presetPath, { title, why, windows, unix, open, optional, pin: pin && !!tab.trim(), tab: tab.trim() || undefined, args: args.split('\n').map((a) => a.trim()).filter(Boolean) })
     if (!r.ok) setError(r.error); else onDone(true)
   }
+  if (stage === 'pick') return (
+    <div className="kind-panel kind-file p-3 space-y-3">
+      <div>
+        <h4 className="text-sm font-medium">Which file should the control tab run?</h4>
+        <p className="text-xs text-muted">Pick a program or script. It is kept inside this preset, so it goes wherever the preset goes. It only runs when someone presses its button.</p>
+      </div>
+      <button className="btn btn-accent px-3 py-1.5" onClick={async () => { setError(null); const r = await window.obsLoader.setup.importFile(presetPath); if (!r.ok) { if (r.error) setError(r.error); return } useFile(`{{bundle}}/${r.rel}`, r.file) }}>Choose a file from this computer…</button>
+      {tips.length > 0 && (
+        <div className="space-y-1">
+          <p className="text-xs text-muted">Or use one that is already in this preset:</p>
+          {tips.map((t) => (
+            <button key={t.variable + t.rel} className="btn btn-ghost w-full justify-start px-2 py-1 text-left text-sm" onClick={() => useFile(t.variable ? `{{var:${t.variable}}}/${t.rel}` : `{{bundle}}/${t.rel}`, t.file)}>
+              <span className="truncate">{t.label}</span>{t.variable && <span className="text-xs text-muted ml-2">in the folder {t.variable}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+      {error && <Message tone="bad">{error}</Message>}
+      <div className="flex gap-3 items-center">
+        <button className="btn btn-ghost px-3 py-1" onClick={() => onDone(false)}>Cancel</button>
+        <button className="underline text-xs text-muted" onClick={() => setStage('form')}>Set it up by hand instead</button>
+      </div>
+    </div>
+  )
   return (
     <div className="kind-panel kind-file p-3 space-y-2">
-      <p className="text-xs text-muted">A control tab runs a file that is part of this preset (for example the installer inside its script folder). Write where the file is with a folder name in double curly brackets, like <span className="mono">{'{{var:SCRIPT_FOLDER}}/install.bat'}</span>. Use <span className="mono">{'{{python}}'}</span> to run a Python file with whatever Python the person has, and <span className="mono">{'{{bundle}}'}</span> for this preset's own folder.</p>
+      {picked && <p className="text-sm">Running <b>{picked}</b>. Give the tab a name and say what it does.</p>}
+      <p className={'text-xs text-muted ' + (picked ? 'hidden' : '')}>A control tab runs a file that is part of this preset (for example the installer inside its script folder). Write where the file is with a folder name in double curly brackets, like <span className="mono">{'{{var:SCRIPT_FOLDER}}/install.bat'}</span>. Use <span className="mono">{'{{python}}'}</span> to run a Python file with whatever Python the person has, and <span className="mono">{'{{bundle}}'}</span> for this preset's own folder.</p>
       <Field label="Name of the step"><input className="input w-full px-2 py-1.5" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Set up the voice switcher" /></Field>
       <Field label="What it does, in one sentence"><input className="input w-full px-2 py-1.5" value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Downloads what it needs and asks a few questions." /></Field>
       <Field label="Show its screens in a tab of this app (name of the tab, optional)"><input className="input w-full px-2 py-1.5" value={tab} onChange={(e) => setTab(e.target.value)} placeholder="Manager" maxLength={24} /></Field>
+      <details open={!picked} className="space-y-2"><summary className="cursor-pointer text-xs text-muted">{picked ? 'What exactly it runs' : 'What it runs'}</summary>
       <Field label="What to run on Windows"><input className="input w-full px-2 py-1.5 mono" value={windows} onChange={(e) => setWindows(e.target.value)} placeholder="{{var:SCRIPT_FOLDER}}/install.bat" /></Field>
       <Field label="What to run on Linux and Mac"><input className="input w-full px-2 py-1.5 mono" value={unix} onChange={(e) => setUnix(e.target.value)} placeholder="{{var:SCRIPT_FOLDER}}/install.sh" /></Field>
       <Field label="Extra words to give it (optional, one per line)"><textarea className="input w-full px-2 py-1.5 mono" rows={2} value={args} onChange={(e) => setArgs(e.target.value)} /></Field>
       {folders.length > 0 && <p className="text-xs text-muted">Folders this preset knows: <span className="mono">{folders.join(', ')}</span></p>}
+      </details>
       <Choice checked={open} onChange={setOpen} title="It opens its own window" help="Start it and leave it running, instead of waiting for it to finish." />
       <Choice checked={optional} onChange={setOptional} title="Optional" />
       {canPin && <Choice checked={pin && !!tab.trim()} onChange={setPin} title="Show a button for it on this installation's card" help="The button shows on every installation that uses this preset. Needs a tab name above." />}

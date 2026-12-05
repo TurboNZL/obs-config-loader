@@ -89,6 +89,8 @@ const api: Api = {
     run: (p, id, installId) => call('setup:run', p, id, installId),
     poll: (runId, from) => call('setup:poll', runId, from),
     add: (p, s) => call('setup:add', p, s),
+    suggest: (p) => call('setup:suggest', p),
+    importFile: (p) => call('setup:importFile', p),
     setPin: (p, id, pin) => call('setup:setPin', p, id, pin),
     remove: (p, id) => call('setup:remove', p, id),
   },

@@ -50,7 +50,7 @@ export function ExportPanel({ repo, onDone, onClose }: { repo: RepoInfo; onDone:
     <div className="modal-backdrop z-50 flex items-center justify-center p-4 bg-black/50" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <div className="card p-5 w-full max-w-xl max-h-[88vh] overflow-y-auto space-y-4" role="dialog" aria-modal="true" aria-label={`Export ${repo.name}`}>
         <div className="flex items-center gap-2">
-          <Icon name="fileUp" className="kind-file kind-text" />
+          <Icon name="export" className="kind-file kind-text" />
           <h2 className="font-semibold flex-1">Export “{repo.name}” as a setup file</h2>
           <button className="btn btn-ghost px-1.5 py-1" aria-label="Close export" onClick={onClose}><Icon name="x" size={14} /></button>
         </div>

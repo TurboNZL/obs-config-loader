@@ -132,6 +132,8 @@ export type PullConflictChoice = 'abort' | 'keep-mine' | 'keep-theirs'
 export interface AppSettings { presetsRoot: string; defaultPresetsRoot: string; isDefault: boolean; rememberKeys: boolean; canStoreKeys: boolean }
 /** Where each part of a preset lives: always on this computer; on GitHub when `cloud`. */
 export interface PresetOverview {
+  /** Files kept in a script's folder (code, pictures, sounds). */
+  scriptFiles: { count: number; size: number }
   layouts: { id: string; name: string; /** The exact name OBS keeps it under (two can show the same name). */ key: string; scenes: number; sources: number; local: boolean; cloud: boolean }[]
   outputs: { id: string; name: string; key: string; local: boolean; cloud: boolean }[]
   files: { id: string; filename: string; size: number; available: boolean; haveCopy: boolean; keepCopy: boolean; cloud: boolean; /** Kept in the big-file storage. */ stored: boolean; tooBigForGithub: boolean }[]
@@ -174,13 +176,13 @@ export interface PresetDetails {
   scripts: string[]
   remoteControl: boolean
   layouts: { id: string; name: string; /** The exact name OBS keeps it under (two can show the same name). */ key: string; scenes: string[]; sources: string[] }[]
-  outputs: { id: string; name: string; /** Systems it was saved on (Windows, Linux, macOS). */ systems?: string[] }[]
+  outputs: { id: string; name: string; /** Files inside it that can be removed one by one. */ files: string[]; /** Systems it was saved on (Windows, Linux, macOS). */ systems?: string[] }[]
 }
 export interface RenameRequest { path: string; installId?: string; kind: 'preset' | 'layout' | 'output' | 'scene'; id?: string; layoutId?: string; from?: string; to: string }
 
 export interface Identity { name: string; email: string }
-export interface IdentityState { mode: 'github' | 'custom'; name: string; email: string; github?: { login: string; name: string; email: string }; effective: Identity | null }
-export interface AuthorsState { authors: (Identity & { saves: number })[]; own: Identity | null; effective: Identity | null }
+export interface IdentityState { mode: 'github' | 'custom'; name: string; email: string; github?: { login: string; name: string; email: string }; effective: Identity | null; /** What git itself would use here (its own settings), when this app has no choice. */ gitOwn: Identity | null }
+export interface AuthorsState { authors: (Identity & { saves: number })[]; own: Identity | null; effective: Identity | null; gitOwn: Identity | null }
 export interface StorageTargetInfo { endpoint: string; region: string; bucket: string; prefix?: string; label?: string }
 export interface StorageState { target: StorageTargetInfo | null; hasKeys: boolean; canStoreKeys: boolean; sessionOnly?: boolean }
 
@@ -284,6 +286,10 @@ export interface Api {
     run(path: string, stepId: string, installId?: string): Promise<Done<{ runId: string }>>
     poll(runId: string, from: number): Promise<SetupPoll>
     add(path: string, step: NewSetupStep): Promise<Done<object>>
+    /** Files already in the preset that look like a control tab. */
+    suggest(path: string): Promise<{ label: string; file: string; variable?: string; rel: string }[]>
+    /** Choose a file on this computer; it is copied into the preset. `error` is empty when the person cancelled. */
+    importFile(path: string): Promise<Done<{ file: string; rel: string }>>
     setPin(path: string, stepId: string, pin: boolean): Promise<Done<object>>
     remove(path: string, stepId: string): Promise<Done<object>>
     /** Show (or stop showing) a button for the step on the preset's tile and on the cards of the OBS that follow it. */
@@ -375,7 +381,7 @@ export interface Api {
     setIcon(path: string): Promise<Done<{ cancelled?: boolean }>>
     removeIcon(path: string): Promise<Done<object>>
     setTheme(path: string, theme: string | null): Promise<{ ok: true }>
-    removePart(r: { path: string; kind: 'layout' | 'output'; id: string; installId?: string }): Promise<Done<{ alsoInObs: boolean }>>
+    removePart(r: { path: string; kind: 'layout' | 'output'; id: string; installId?: string; scene?: string; file?: string }): Promise<Done<{ alsoInObs: boolean }>>
     /** Rename the GitHub repository (the app always keeps the `OBS-Config-` start). */
     renameOnline(path: string, name: string): Promise<Done<{ name: string }>>
     setOnline(path: string, on: boolean, name: string, priv: boolean, org?: string, replace?: boolean): Promise<Done<{ url?: string; needsAccount?: boolean }>>

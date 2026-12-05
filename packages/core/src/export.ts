@@ -71,7 +71,7 @@ export function isBlankDefault(j: any): boolean {
 
 /** What a setup may put into a script folder on import: code plus the pictures, sounds and data files the scenes use. Never programs. */
 export const PROJECT_KEEP = /\.(py|lua|sh|bat|cmd|ps1|txt|html?|css|m?js|md|json|ini|cfg|yaml|yml|png|jpe?g|gif|webp|bmp|svg|mp3|wav|ogg|flac|m4a|aac|opus|mp4|mov|mkv|webm|avi|flv|ttf|otf|woff2?)$/i
-const PROJECT_SKIP_DIRS = new Set(['venv', 'env', 'node_modules', '__pycache__', 'site-packages', 'dist', 'build', 'images', 'media', 'assets'])
+const PROJECT_SKIP_DIRS = new Set(['venv', 'env', 'node_modules', '__pycache__', 'site-packages', 'dist', 'build', 'images', 'media', 'assets', 'obs-config-loader', 'obs-studio'])
 const PROJECT_DEPTH = 2
 const PROJECT_MAX_FILES = 200
 const PROJECT_MAX_BYTES = 5 * 1024 * 1024

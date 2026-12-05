@@ -8,7 +8,7 @@ import {
   pullRepo, pushRepo, readBundle, readBundleDir, realHost, redact, repoLog, repoNameFromUrl, repoStatus, setRemote, validateRemoteUrl,
   writeBundleDir, writeBundleZip, GithubError, defaultGit, type Bundle, type GitRunner, type ObsInstall,
   assetBundlePath, attachSecrets, commitAll, fetchRepo, githubRenameRepo, githubRepoName, parseGithubUrl, pendingForObs, locateExtracted, onlineComparison, publicRemoteUrl, useOnlineVersion, serializeManifest, SOURCE_PLATFORMS, WEBSOCKET_FILE, standInOptions, sourceName, availableOn, detectVersions, listNames, obsHasLayout, obsHasOutput, renameLayoutInObs, renameOutputInObs,
-  LAUNCH_FLAGS, launchArgs, COMPILE_TOGGLES, compileSteps, parseCustomFlags, findBuildProblems, freshFolder, findTailscale, tailscaleState, defaultRun, installCommand, serveCommands, installPortableObs, updatePlan, systemInstallOptions, latestObsVersion, compareVersions, updatePortableObs, downloadFile, OBS_RELEASE_API, parseScriptLine, scriptReply, safeScriptUrl, renamePreset, renameSceneLayout, renameOutputSetting, removeSceneLayout, removeOutputSetting, removeLayoutFromObs, removeOutputFromObs, systemsSavedOn, renameSceneOrSource, renameSourceInObs, RenameError,
+  LAUNCH_FLAGS, launchArgs, COMPILE_TOGGLES, compileSteps, parseCustomFlags, findBuildProblems, freshFolder, findTailscale, tailscaleState, defaultRun, installCommand, serveCommands, installPortableObs, updatePlan, systemInstallOptions, latestObsVersion, compareVersions, updatePortableObs, downloadFile, OBS_RELEASE_API, parseScriptLine, scriptReply, safeScriptUrl, renamePreset, renameSceneLayout, renameOutputSetting, removeSceneLayout, removeOutputSetting, removeSceneInPreset, removeSceneInObs, removeProfileFileInPreset, removeProfileFileInObs, listProfileFiles, removeLayoutFromObs, removeOutputFromObs, systemsSavedOn, renameSceneOrSource, renameSourceInObs, RenameError,
   findRenamedAssets, missingFilesInObs, presetLastSaved, obsLastChanged, planSetup, setupSteps, findPython, runPlannedStep, resolveString, type PlannedStep, replacePathInObs, applyCloudSettings, applyExtras, buildPresetFile, extrasContent, keepBundleLocals, localMediaLocations, presetFiles, readExtras, stripSecrets, writeExtras, slug, MAX_UPLOAD_FILE,
   readLocalKeys, readLocalSettings, writeLocalKeys, writeLocalSettings, cloudSkippedPaths, writeExclude, LOCAL_DIR, EXTRAS_EXT, type LocalSettings,
   listPlatformSources, DEFAULT_PLATFORM_MAP, withIdentity, listAuthors, rewriteAuthor, discardNameChangeBackup, putFile, getFile, testStorage, objectKey, validateTarget, regionFromEndpoint, sha256OfFile, localMediaPath,
@@ -29,9 +29,13 @@ function humanSize(bytes: number): string {
 function scriptFolderNames(m: Bundle['manifest']): string[] {
   return (m.projects ?? []).map((pr) => {
     const v = m.variables.find((x) => x.name === pr.variable)
-    return `${v?.mustContain?.[0] ?? pr.files[0]}${pr.files.length > 1 ? ` (+${pr.files.length - 1} file${pr.files.length === 2 ? '' : 's'} beside it)` : ''}`
+    const main = v?.mustContain?.[0] ?? pr.files[0]
+    const pics = pr.files.filter((f) => /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(f)).length
+    const rest = pr.files.length - 1 - pics
+    return `${main}${pr.files.length > 1 ? ` and the folder it lives in (${pr.files.length} files: ${rest > 0 ? plural2(rest, 'program or text file') : 'no other program files'}${pics ? `, ${plural2(pics, 'picture')}` : ''})` : ''}`
   })
 }
+const plural2 = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
 /** Versions are asked for on every refresh of a summary; reading them once a minute per OBS is plenty. */
 const versionsCache = new Map<string, { at: number; v: ReturnType<typeof detectVersions> }>()
 function versionsOf(i: ObsInstall) {
@@ -328,6 +332,11 @@ function identityFor(where: string): GitIdentity | undefined {
   } catch { /* the app-wide choice */ }
   return appIdentity()
 }
+/** What git itself would sign with in that folder (its own settings, including per-folder ones). Only read, never changed. */
+async function gitOwnIdentity(cwd: string): Promise<GitIdentity | null> {
+  const ask = (key: string) => new Promise<string>((res) => execFile('git', ['config', '--get', key], { cwd, timeout: 5000 }, (_e, out) => res(String(out ?? '').trim())))
+  try { const [name, email] = await Promise.all([ask('user.name'), ask('user.email')]); return name && email ? { name, email } : null } catch { return null }
+}
 const noGit = () => !!process.env.OBSCL_FAKE_NO_GIT // lets tests show the "install git" screen
 let gitSeen = 0
 /** Starting git is slow on some systems; once it has been found, it is not asked again for a minute. */
@@ -465,7 +474,7 @@ function memoised<T>(key: string, ttlMs: number, fn: () => Promise<T>): Promise<
   v.catch(() => { if (memo.get(key)?.v === v) memo.delete(key) })
   return v
 }
-const READ_ONLY = new Set(['conflicts:get', 'conflicts:list', 'installs:list', 'installs:getLaunch', 'tailscale:state', 'repos:list', 'repos:live', 'repos:needs', 'repos:renamed', 'setup:plan', 'setup:poll', 'repos:log', 'repos:compare', 'repos:check', 'presets:overview', 'presets:details', 'presets:authors', 'presets:keys', 'presets:scanFile', 'presets:extrasInfo', 'obs:scan', 'git:state', 'github:state', 'github:repos', 'github:orgs', 'settings:get', 'identity:get', 'storage:state', 'app:version', 'locations:load', 'secrets:load', 'updates:state'])
+const READ_ONLY = new Set(['conflicts:get', 'conflicts:list', 'installs:list', 'installs:getLaunch', 'tailscale:state', 'repos:list', 'repos:live', 'repos:needs', 'repos:renamed', 'setup:plan', 'setup:poll', 'setup:suggest', 'repos:log', 'repos:compare', 'repos:check', 'presets:overview', 'presets:details', 'presets:authors', 'presets:keys', 'presets:scanFile', 'presets:extrasInfo', 'obs:scan', 'git:state', 'github:state', 'github:repos', 'github:orgs', 'settings:get', 'identity:get', 'storage:state', 'app:version', 'locations:load', 'secrets:load', 'updates:state'])
 
 // ── IPC ──────────────────────────────────────────────────────────────────────
 function registerIpc() {
@@ -1209,6 +1218,31 @@ function registerIpc() {
       return { ok: true }
     } catch (e) { return { ok: false, error: errText(e) } }
   })
+  /** Files in this preset that look like something a control tab could run (a program or script in a script folder, or one imported before). */
+  handle('setup:suggest', (_e, p: string) => {
+    const m = readBundleDir(p, { keepMissing: true }).manifest
+    const out: { label: string; file: string; variable?: string; rel: string }[] = []
+    const looks = /\.(py|pyw|sh|bat|cmd|command)$/i
+    for (const pr of (m.projects ?? []) as { variable: string; files: string[] }[]) {
+      for (const f of pr.files ?? []) if (looks.test(f) && !/(^|\/)(test|tests|__init__|setup\.py)/i.test(f)) out.push({ label: f, file: path.basename(f), variable: pr.variable, rel: f })
+    }
+    const rank = (n: string) => (/install|manager|control|setup|launch|start/i.test(n) ? 0 : 1)
+    out.sort((a, b) => rank(a.rel) - rank(b.rel) || a.rel.length - b.rel.length)
+    return out.slice(0, 12)
+  })
+  /** Choose a control tab file on this computer: it is copied into the preset (a folder the preset's own saves leave alone). */
+  handle('setup:importFile', async (_e, p: string) => {
+    try {
+      const r = await dialog.showOpenDialog({ title: 'Choose the file for the control tab', properties: ['openFile'], filters: [{ name: 'Programs and scripts', extensions: ['py', 'pyw', 'sh', 'bat', 'cmd', 'command'] }, { name: 'All files', extensions: ['*'] }] })
+      if (r.canceled || !r.filePaths[0]) return { ok: false as const, error: '' }
+      const base = path.basename(r.filePaths[0]).replace(/[^\w.\- ]+/g, '_')
+      const dest = path.join(p, 'control-tabs', base)
+      fs.mkdirSync(path.dirname(dest), { recursive: true })
+      fs.copyFileSync(r.filePaths[0], dest)
+      await commitAll(p, `Added the file “${base}” for a control tab`, gitRunner(p))
+      return { ok: true as const, file: base, rel: `control-tabs/${base}` }
+    } catch (e) { return { ok: false as const, error: errText(e) } }
+  })
   handle('setup:remove', async (_e, p: string, stepId: string) => {
     try {
       const m = readBundleDir(p, { keepMissing: true }).manifest
@@ -1344,7 +1378,7 @@ function registerIpc() {
       scripts: [...m.assets.filter((a) => a.role === 'script').map((a) => a.filename), ...scriptFolderNames(m)],
       remoteControl: b.files.has(WEBSOCKET_FILE),
       layouts: m.collections.map((c) => ({ id: c.id, name: c.name, ...listNames(p, c.id) })),
-      outputs: m.profiles.map((x) => ({ id: x.id, name: x.name, systems: systemsSavedOn(p, `${x.dir}/platforms.json`).map((k) => label[k]) })),
+      outputs: m.profiles.map((x) => ({ id: x.id, name: x.name, files: listProfileFiles(p, x.id), systems: systemsSavedOn(p, `${x.dir}/platforms.json`).map((k) => label[k]) })),
       exclude: m.exclude ?? {},
       translations: m.platformMap.filter((e) => SOURCE_PLATFORMS[e.from]).map((e) => ({ from: e.from, name: sourceName(e.from), targets: targetsOf(e.from, e.to, overrides[e.from]) })),
       // and the same per source, for when two sources of one kind should not be treated alike
@@ -1490,7 +1524,11 @@ function registerIpc() {
     for (const o of outputs) if (!o.cloud) onlyHere.push(`profile “${o.name}”`)
     if (skip.scripts && scriptNames.length) onlyHere.push('scripts')
     if (skip.remoteControl && rc) onlyHere.push('remote-control settings')
+    // pictures, sounds and code that live in a script's folder travel with the preset too: count them with the files
+    let scriptCount = 0, scriptSize = 0
+    for (const pr of m.projects ?? []) for (const rel of pr.files) { try { scriptSize += fs.statSync(path.join(p, 'scripts', 'projects', pr.variable, rel)).size; scriptCount++ } catch { /* missing: not counted */ } }
     return {
+      scriptFiles: { count: scriptCount, size: scriptSize },
       layouts, outputs, files: fileRows,
       scripts: { names: scriptNames, local: !ex.scripts, cloud: !skip.scripts },
       remoteControl: { present: rc, local: !ex.remoteControl, cloud: !skip.remoteControl },
@@ -1639,7 +1677,7 @@ function registerIpc() {
    * Remove a scene collection or profile from a preset. With a linked OBS it is deleted there too (by its exact file / folder name, since two
    * can show the same name): a save follows OBS, so a copy left in OBS would be added straight back.
    */
-  handle('presets:removePart', async (_e, r: { path: string; kind: 'layout' | 'output'; id: string; installId?: string }) => {
+  handle('presets:removePart', async (_e, r: { path: string; kind: 'layout' | 'output'; id: string; installId?: string; /** Only this scene (of a scene collection) */ scene?: string; /** Only this file (of a profile) */ file?: string }) => {
     const git = gitRunner(r.path)
     try {
       const st = await repoStatus(r.path, git)
@@ -1661,7 +1699,15 @@ function registerIpc() {
       const out2 = m.profiles.find((c) => c.id === r.id) ?? m.profiles.find((c) => c.dir === outp?.dir)
       const name = r.kind === 'layout' ? lay2?.name : out2?.name
       try {
-        if (r.kind === 'layout') {
+        if (r.kind === 'layout' && r.scene) {
+          if (!lay2) throw new RenameError('That scene collection is not in this preset any more.')
+          removeSceneInPreset(r.path, lay2.id, r.scene)
+          if (inObs) removeSceneInObs(inst!.configDir, lay2.fileName ?? lay2.name, r.scene)
+        } else if (r.kind === 'output' && r.file) {
+          if (!out2) throw new RenameError('That profile is not in this preset any more.')
+          removeProfileFileInPreset(r.path, out2.id, r.file)
+          if (inObs) removeProfileFileInObs(inst!.configDir, out2.dirName ?? out2.name, r.file)
+        } else if (r.kind === 'layout') {
           if (!lay2) throw new RenameError('That scene collection is not in this preset any more.')
           removeSceneLayout(r.path, lay2.id)
           if (inObs) removeLayoutFromObs(inst!.configDir, lay2.fileName ?? lay2.name)
@@ -1672,7 +1718,7 @@ function registerIpc() {
         }
       }
       catch (e) { await git(['checkout', '--', '.'], r.path); await git(['clean', '-fdq'], r.path); throw e }
-      await commitAll(r.path, `Removed ${r.kind === 'layout' ? 'scene collection' : 'profile'} “${name ?? r.id}”`, git)
+      await commitAll(r.path, r.scene ? `Removed scene “${r.scene}” from “${name ?? r.id}”` : r.file ? `Removed ${r.file} from profile “${name ?? r.id}”` : `Removed ${r.kind === 'layout' ? 'scene collection' : 'profile'} “${name ?? r.id}”`, git)
       if (inObs) await markSynced(r.path, inst!, git)
       if (st.remote) await pushRepo(r.path, git)
       return { ok: true, alsoInObs: inObs }
@@ -1798,9 +1844,10 @@ function registerIpc() {
   handle('window:restart', () => { app.relaunch(); app.exit(0) })
 
   // ── who saves are by ──
-  handle('identity:get', () => {
+  handle('identity:get', async () => {
     const st = loadSettings()
     return {
+      gitOwn: await gitOwnIdentity(app.getPath('home')),
       mode: st.identity?.mode ?? 'github', name: st.identity?.name ?? '', email: st.identity?.email ?? '',
       github: loadGithubToken() ? st.github : undefined,
       effective: appIdentity() ?? null,
@@ -1819,6 +1866,7 @@ function registerIpc() {
     authors: await listAuthors(p, gitRunner(p)),
     own: readLocalSettings(p).author ?? null,
     effective: identityFor(p) ?? null,
+    gitOwn: await gitOwnIdentity(p),
   }))
   handle('presets:setAuthor', (_e, p: string, who: GitIdentity | null) => {
     const cur = readLocalSettings(p)

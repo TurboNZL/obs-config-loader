@@ -306,3 +306,81 @@ export function systemsSavedOn(dir: string, rel: string): ('win32' | 'darwin' | 
     return (['win32', 'darwin', 'linux'] as const).filter((k) => k in j || (k === 'linux' && Object.keys(j).some((x) => x.startsWith('linux'))))
   } catch { return [] }
 }
+
+// ── single scenes and single profile files ─────────────────────────────────
+
+/** Take one scene out of a scene collection's JSON, with every place that points at it. Returns false when it has no such scene. */
+export function removeSceneFromJson(json: any, scene: string): boolean {
+  const all: any[] = json.sources ?? []
+  if (!all.some((s) => s?.id === 'scene' && s.name === scene)) return false
+  if (all.filter((s) => s?.id === 'scene').length <= 1) throw new RenameError('A scene collection needs at least one scene, so the last one cannot be removed.')
+  json.sources = all.filter((s) => !(s?.id === 'scene' && s.name === scene))
+  for (const s of json.sources) if (Array.isArray(s?.settings?.items)) s.settings.items = s.settings.items.filter((it: any) => it?.name !== scene)
+  if (Array.isArray(json.scene_order)) json.scene_order = json.scene_order.filter((s: any) => s?.name !== scene)
+  const first = (json.sources as any[]).find((s) => s.id === 'scene')?.name
+  for (const k of ['current_scene', 'current_program_scene', 'current_preview_scene']) if (json[k] === scene) json[k] = first
+  return true
+}
+
+/** Delete one scene from a scene collection in the preset. OBS itself is not touched. */
+export function removeSceneInPreset(dir: string, layoutId: string, scene: string): string[] {
+  const c = readBundleDir(dir, { keepMissing: true }).manifest.collections.find((x) => x.id === layoutId)
+  if (!c) throw new RenameError('That scene collection is not in this preset any more.')
+  const file = nodePath.join(dir, c.file)
+  const json = JSON.parse(fs.readFileSync(file, 'utf8'))
+  if (!removeSceneFromJson(json, scene)) throw new RenameError(`There is no scene “${scene}” in this scene collection.`)
+  fs.writeFileSync(file, JSON.stringify(json, null, 4) + '\n')
+  return [c.file]
+}
+
+/** Delete one scene from a scene collection in an OBS settings folder (by the collection's exact file name). Returns false when OBS has no such scene. */
+export function removeSceneInObs(configDir: string, layout: string, scene: string): boolean {
+  const file = nodePath.join(configDir, 'basic', 'scenes', fileSafe(layout) + '.json')
+  if (!fs.existsSync(file)) return false
+  const json = JSON.parse(fs.readFileSync(file, 'utf8'))
+  if (!removeSceneFromJson(json, scene)) return false
+  fs.writeFileSync(file, JSON.stringify(json, null, 4) + '\n')
+  return true
+}
+
+/** Files inside a profile in the preset that a person can choose to drop (not the per-system record the app keeps). */
+export function listProfileFiles(dir: string, profileId: string): string[] {
+  const p = readBundleDir(dir, { keepMissing: true }).manifest.profiles.find((x) => x.id === profileId)
+  if (!p) return []
+  const root = nodePath.join(dir, p.dir)
+  const out: string[] = []
+  const walk = (rel: string) => {
+    for (const e of fs.existsSync(nodePath.join(root, rel)) ? fs.readdirSync(nodePath.join(root, rel), { withFileTypes: true }) : []) {
+      const r = rel ? `${rel}/${e.name}` : e.name
+      if (e.isDirectory()) walk(r); else if (e.name !== 'platforms.json') out.push(r)
+    }
+  }
+  walk('')
+  return out.sort()
+}
+
+const safeRel = (rel: string) => {
+  if (!rel || rel.includes('..') || nodePath.isAbsolute(rel) || rel.split('/').some((x) => !x)) throw new RenameError('That is not a file in this profile.')
+  if (rel === 'basic.ini') throw new RenameError('basic.ini holds the profile’s main settings, so it cannot be removed on its own. Remove the whole profile instead.')
+  return rel
+}
+
+/** Delete one file of a profile from the preset. */
+export function removeProfileFileInPreset(dir: string, profileId: string, rel: string): string[] {
+  safeRel(rel)
+  const p = readBundleDir(dir, { keepMissing: true }).manifest.profiles.find((x) => x.id === profileId)
+  if (!p) throw new RenameError('That profile is not in this preset any more.')
+  const file = nodePath.join(dir, p.dir, ...rel.split('/'))
+  if (!fs.existsSync(file)) throw new RenameError(`“${rel}” is not in this profile.`)
+  fs.rmSync(file, { force: true })
+  return [`${p.dir}/${rel}`]
+}
+
+/** Delete one file of a profile in an OBS settings folder (by the profile's exact folder name). */
+export function removeProfileFileInObs(configDir: string, dirName: string, rel: string): boolean {
+  safeRel(rel)
+  const file = nodePath.join(configDir, 'basic', 'profiles', fileSafe(dirName), ...rel.split('/'))
+  if (!fs.existsSync(file)) return false
+  fs.rmSync(file, { force: true })
+  return true
+}

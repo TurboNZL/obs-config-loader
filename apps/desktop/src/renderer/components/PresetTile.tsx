@@ -169,8 +169,8 @@ export function PresetTile({ repo, installs, gh, refresh, patch, apply, go, noti
 
   const counts = ov ? [
     plural(ov.layouts.length, 'scene collection'), plural(ov.outputs.length, 'profile'),
-    ...(ov.files.length ? [`${plural(ov.files.length, 'file')} (${size(ov.files.reduce((n, f) => n + f.size, 0))})`] : []),
-    ...(ov.keys.count ? [plural(ov.keys.count, 'stream key')] : []),
+    ...(ov.files.length + ov.scriptFiles.count ? [`${plural(ov.files.length + ov.scriptFiles.count, 'file')} (${size(ov.files.reduce((n, f) => n + f.size, 0) + ov.scriptFiles.size)})`] : []),
+    ...(ov.keys.count ? [plural(ov.keys.count, 'secret code')] : []),
   ] : []
 
   return (
@@ -189,7 +189,7 @@ export function PresetTile({ repo, installs, gh, refresh, patch, apply, go, noti
             <button className="btn btn-ghost px-1.5 py-0.5 text-xs text-muted shrink-0 hidden group-hover/name:inline-block focus:inline-block" aria-label={`Rename ${repo.name}`} onClick={() => { setNewName(repo.name); setRenaming(true) }}>Rename</button>
           </div>
         )}
-        <IconButton icon="fileUp" kind="file" label="Export this preset to a file" active={exporting} onClick={() => setExporting(!exporting)} />
+        <IconButton icon="export" kind="file" label="Export this preset to a file" active={exporting} onClick={() => setExporting(!exporting)} />
         <IconButton icon="settings" label="Show details" onClick={() => openManager()} />
       </div>
       <p className="text-xs text-muted">{counts.join(' · ')}</p>
@@ -268,7 +268,7 @@ export function PresetTile({ repo, installs, gh, refresh, patch, apply, go, noti
         <ManagerDialog
           title={`Manage “${repo.name}”`} icon="layers" ariaLabel={`Manage ${repo.name}`} initial={managerTab} onClose={() => setOpen(false)}
           tabs={[
-            { id: 'contents', label: 'Contents', icon: 'layers', content: <div className="space-y-6">{ov && <StoragePanel repo={repo} ov={ov} changed={async () => { await loadOverview(); await refresh() }} />}<Details repo={repo} installId={linkedId} refresh={refresh} obsNote notify={notify} part="names" /><Details repo={repo} installId={linkedId} refresh={refresh} obsNote notify={notify} part="location" /></div> },
+            { id: 'contents', label: 'Contents', icon: 'layers', content: <div className="space-y-6">{ov && <StoragePanel repo={repo} ov={ov} installId={linkedId} changed={async () => { await loadOverview(); await refresh() }} />}<Details repo={repo} installId={linkedId} refresh={refresh} obsNote notify={notify} part="location" /></div> },
             { id: 'online', label: 'Online backup', icon: 'cloud', content: <div className="space-y-4">{online ? <div className="space-y-2">
             <h3 className="font-semibold text-sm flex items-center gap-2"><Icon name="cloud" size={14} /> Online backup</h3>
             <Choice checked disabled={busy} onChange={(on) => !on && toggleOnline(false)} title="Back up online (GitHub)" help="Every save is uploaded automatically, so a copy is always on GitHub." />

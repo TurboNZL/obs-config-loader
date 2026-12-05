@@ -54,7 +54,7 @@ export function PresetsPage({ installs, applyRepo, go, startWith, refreshInstall
       {notice && <Message tone={notice.tone}>{notice.text}</Message>}
 
       <div className="flex gap-2 flex-wrap">
-        <button className="btn btn-accent px-4 py-2 inline-flex items-center gap-2" disabled={!git?.available} onClick={() => setAdding(adding === 'new' ? null : 'new')}><Icon name="save" /> Make a preset from my OBS</button>
+        <button className="btn btn-accent px-4 py-2 inline-flex items-center gap-2" disabled={!git?.available} onClick={() => setAdding(adding === 'new' ? null : 'new')}><Icon name="plus" /> Make a preset from my OBS</button>
         <button className="btn px-3 py-2 inline-flex items-center gap-2" disabled={!git?.available} onClick={() => setAdding(adding === 'get' ? null : 'get')}><Icon name="download" /> Get one from GitHub…</button>
         <button className="btn px-3 py-2 inline-flex items-center gap-2 ml-auto" disabled={refreshing} onClick={reload} title="Look again at OBS and GitHub"><Icon name="refresh" /> {refreshing ? 'Refreshing…' : 'Refresh'}</button>
         <button className="btn px-3 py-2 inline-flex items-center gap-2" disabled={!git?.available || importing} onClick={importFile}><Icon name="fileUp" className="rotate-180" /> {importing ? 'Importing…' : 'Import a file…'}</button>

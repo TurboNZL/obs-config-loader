@@ -40,7 +40,7 @@ export function RenameRow({ label, value, onRename, indent }: { label?: string; 
   )
 }
 
-export function Details({ repo, installId, refresh, obsNote, notify, part }: { repo: RepoInfo; installId?: string; refresh: () => Promise<void>; obsNote: boolean; notify: (m: Msg) => void; /** Show just one part (a tab of the manager); all of it when left out. */ part?: 'names' | 'needs' | 'translations' | 'location' | 'identity' }) {
+export function Details({ repo, installId, refresh, obsNote, notify, part }: { repo: RepoInfo; installId?: string; refresh: () => Promise<void>; obsNote: boolean; notify: (m: Msg) => void; /** Show just one part (a tab of the manager); all of it when left out. */ part?: 'needs' | 'translations' | 'location' | 'identity' }) {
   const [d, setD] = useState<PresetDetails | null>(null)
   const load = () => window.obsLoader.presets.details(repo.path).then(setD).catch(() => setD(null))
   useEffect(() => { void load() }, [repo.path, repo.status.commits]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -54,38 +54,6 @@ export function Details({ repo, installId, refresh, obsNote, notify, part }: { r
   const show = (x: NonNullable<typeof part>) => !part || part === x
   return (
     <div className="space-y-4">
-      {show('names') && <div>
-        <h3 className="font-semibold text-sm">Rename or remove</h3>
-        <p className="text-xs text-muted mb-1">Renaming here changes the name in the preset and, if your OBS has the same thing, in OBS too{obsNote ? ' (OBS must be closed for that)' : ''}.</p>
-        <RenameRow label="Preset" value={repo.name} onRename={rename({ kind: 'preset' })} />
-        {d.layouts.map((l) => (
-          <div key={l.id}>
-            <RenameRow label="Scene collection" value={l.name} onRename={rename({ kind: 'layout', id: l.id })} />
-            {d.layouts.filter((x) => x.name === l.name).length > 1 && <p className="text-xs text-muted pl-1">Another scene collection has this same name. This one is “{l.id}” ({l.scenes.length} scenes, {l.sources.length} sources).</p>}
-            <RemovePart repo={repo} installId={installId} kind="layout" id={l.id} name={l.name} refresh={refresh} notify={notify} load={load} />
-            {l.scenes.length > 0 && (
-              <details className="pl-4 text-sm">
-                <summary className="cursor-pointer text-muted">{l.scenes.length} scenes</summary>
-                {l.scenes.map((s) => <RenameRow key={'s' + s} indent label="Scene" value={s} onRename={rename({ kind: 'scene', layoutId: l.id, from: s })} />)}
-              </details>
-            )}
-            {l.sources.length > 0 && (
-              <details className="pl-4 text-sm">
-                <summary className="cursor-pointer text-muted">{l.sources.length} sources (images, captures, browsers…)</summary>
-                {l.sources.map((s) => <RenameRow key={'o' + s} indent label="Source" value={s} onRename={rename({ kind: 'scene', layoutId: l.id, from: s })} />)}
-              </details>
-            )}
-          </div>
-        ))}
-        {d.outputs.map((o) => (
-          <div key={o.id}>
-            <RenameRow label="Profile" value={o.name} onRename={rename({ kind: 'output', id: o.id })} />
-            <p className="text-xs text-muted pl-1">{o.systems && o.systems.length ? `Saved on: ${o.systems.join(', ')}.` : 'No per-system details saved.'} {o.id}</p>
-            <RemovePart repo={repo} installId={installId} kind="output" id={o.id} name={o.name} refresh={refresh} notify={notify} load={load} />
-          </div>
-        ))}
-      </div>}
-
       {show('translations') && <Translations repo={repo} d={d} reload={load} />}
       {show('identity') && <PresetIdentity repo={repo} refresh={refresh} />}
       {show('location') && <MoveIt repo={repo} refresh={refresh} notify={notify} />}
@@ -131,7 +99,7 @@ function Translations({ repo, d, reload }: { repo: RepoInfo; d: PresetDetails; r
   return (
     <div>
       <h3 className="font-semibold text-sm">How sources change on other computers</h3>
-      <p className="text-xs text-muted mb-1">Some sources only exist on one system. When this preset is applied on another, the app swaps each for the closest one. Change a choice here if it guessed wrong. You pick the window, screen or device again either way.</p>
+      <p className="text-xs text-muted mb-1">Some sources only exist on one system. When this preset is applied on another, the app swaps each for the closest match. Choose a different match here if you prefer. You pick the window, screen or device again either way.</p>
       {msg && <Message tone={msg.tone}>{msg.text}</Message>}
       {d.translations.length > 0 && <p className="text-xs text-muted">These choices apply to every source of a kind.</p>}
       {d.translations.map((row) => (
@@ -259,33 +227,6 @@ export function MoveIt({ repo, refresh, notify }: { repo: RepoInfo; refresh: () 
         setBusy(false)
         if (r.ok) { notify({ tone: 'good', text: `Moved “${r.repo.name}” to ${r.repo.path}.` }); await refresh() } else setMsg({ tone: 'bad', text: r.error })
       }}>{busy ? 'Moving…' : 'Move to another folder…'}</button>
-    </div>
-  )
-}
-
-
-
-/** Take a scene collection or profile out of the preset (not out of OBS), after asking. */
-function RemovePart({ repo, installId, kind, id, name, refresh, notify, load }: { repo: RepoInfo; installId?: string; kind: 'layout' | 'output'; id: string; name: string; refresh: () => Promise<void>; notify: (m: Msg) => void; load: () => unknown }) {
-  const [ask, setAsk] = useState(false)
-  const [busy, setBusy] = useState(false)
-  if (!ask) return <button className="btn btn-ghost px-2 py-0.5 text-xs" aria-label={`Remove ${name} from this preset`} onClick={() => setAsk(true)}>Remove from preset…</button>
-  return (
-    <div className="text-xs space-y-1 py-1">
-      <p>{installId
-        ? <>Remove “{name}” from this preset <b>and delete it from the linked OBS</b>? OBS must be closed. If it stayed in OBS, the next save would add it straight back. Nothing else in OBS is touched.</>
-        : <>Remove “{name}” from this preset? There is no linked OBS, so nothing in OBS changes. If an OBS still has it, saving from that OBS would add it back.</>}</p>
-      <div className="flex gap-2">
-        <button className="btn btn-accent px-3 py-1" disabled={busy} onClick={async () => {
-          setBusy(true)
-          const r = await window.obsLoader.presets.removePart({ path: repo.path, kind, id, installId })
-          setBusy(false)
-          if (!r.ok) { notify({ tone: 'bad', text: r.error }); setAsk(false); return }
-          notify({ tone: 'good', text: r.alsoInObs ? `Removed “${name}” from the preset and from OBS.` : `Removed “${name}” from the preset.` })
-          await refresh(); void load()
-        }}>{busy ? 'Removing…' : 'Yes, remove it'}</button>
-        <button className="btn px-3 py-1" onClick={() => setAsk(false)}>Keep it</button>
-      </div>
     </div>
   )
 }

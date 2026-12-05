@@ -236,14 +236,14 @@ function InstallCard({ i, presets, refresh, go, applyRepo, tick }: { i: InstallI
               )}
               <div className="space-y-1 border-t border-line pt-3"><h3 className="text-sm font-semibold">Make a new preset from this OBS</h3><p className="text-xs text-muted">Choose what to include, where to keep it and whether to back it up online.</p><button className="btn px-3 py-1.5" disabled={!i.configExists} onClick={() => go('presets', i.id)}>Make a preset from this…</button></div>
             </div>) },
-          ...(i.presetPath && presetRepo ? [{ id: 'shares', label: 'What it takes from the preset', icon: 'drive' as const, content: <InstallTakes repo={presetRepo} install={i} refresh={refresh} /> }] : []),
+          ...(i.presetPath && presetRepo ? [{ id: 'shares', label: 'From the preset', icon: 'drive' as const, content: <InstallTakes repo={presetRepo} install={i} refresh={refresh} /> }] : []),
           ...(i.presetPath ? [{ id: 'controltabs', label: 'Control tabs', icon: 'play' as const, content: <SetupSteps presetPath={i.presetPath} installId={i.id} authoring onChanged={() => setTabsTick((n) => n + 1)} /> }] : []),
           ...(i.presetPath && presetRepo ? [{ id: 'needs', label: 'What it needs', icon: 'check' as const, content: <Details repo={presetRepo} installId={i.id} refresh={refresh} obsNote notify={(m) => setAdded(m)} part="needs" /> }] : []),
           { id: 'start', label: 'Starting', icon: 'play', content: (
             <div className="space-y-3">
               {i.launch ? <StartOptions id={i.id} /> : <p className="text-sm text-muted">This kind of OBS cannot be started from here.</p>}
             </div>) },
-          ...(!isInstance ? [{ id: 'updates', label: 'OBS and plugin updates', icon: 'refresh' as const, content: <UpdateObs id={i.id} running={i.running} refresh={refresh} /> }] : []),
+          ...(!isInstance ? [{ id: 'updates', label: 'Updates', icon: 'refresh' as const, content: <UpdateObs id={i.id} running={i.running} refresh={refresh} /> }] : []),
           { id: 'details', label: 'Details', icon: 'info', content: (
             <div className="space-y-3">
               <p className="text-xs text-muted">Where this OBS keeps its settings:</p>

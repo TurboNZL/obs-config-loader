@@ -52,6 +52,15 @@ export function InstallTakes({ repo, install, refresh }: { repo: RepoInfo; insta
       <ul>
         {ov.layouts.map((l) => row('layout', l.id, l.name, `scene collection · ${l.scenes} scenes · ${l.sources} sources`, twin(ov.layouts, l.name), l.key))}
         {ov.outputs.map((o) => row('output', o.id, o.name, 'profile (output and stream settings)', twin(ov.outputs, o.name), o.key))}
+        {(ov.keys.count > 0 || ov.remoteControl.present) && (
+          <li className="py-2 border-t border-line">
+            <label className="flex items-center gap-3 cursor-pointer">
+              <input type="checkbox" className="kind-local" aria-label="Take the secret codes from the preset" checked={!skip.includes('keys')} onChange={(e) => flip('keys', e.target.checked)} />
+              <Icon name="key" size={15} className="text-muted shrink-0" />
+              <span className="flex-1 min-w-0"><span className="text-sm">Secret codes</span><span className="block text-xs text-muted">{[ov.keys.count ? `${ov.keys.count} stream key${ov.keys.count === 1 ? '' : 's'}` : '', ov.remoteControl.present ? 'the remote-control password' : ''].filter(Boolean).join(' and ')}. Untick to keep the ones this OBS already has.</span></span>
+            </label>
+          </li>
+        )}
       </ul>
     </div>
   )

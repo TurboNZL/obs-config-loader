@@ -23,3 +23,26 @@ describe('leaving out one of two scene collections that show the same name', () 
     expect(byName.manifest.collections.map((c) => c.id)).toEqual(['november-20262'])
   })
 })
+
+import { removeSceneFromJson, RenameError } from '../src/rename'
+describe('removing one scene', () => {
+  const make = () => ({ sources: [
+    { id: 'scene', name: 'A', settings: { items: [{ name: 'B' }, { name: 'Cam' }] } },
+    { id: 'scene', name: 'B', settings: { items: [{ name: 'Cam' }] } },
+    { id: 'v4l2_input', name: 'Cam', settings: {} },
+  ], scene_order: [{ name: 'A' }, { name: 'B' }], current_scene: 'B' })
+  it('takes the scene and everything pointing at it', () => {
+    const j: any = make()
+    expect(removeSceneFromJson(j, 'B')).toBe(true)
+    expect(j.sources.map((s: any) => s.name)).toEqual(['A', 'Cam'])
+    expect(j.sources[0].settings.items.map((i: any) => i.name)).toEqual(['Cam'])
+    expect(j.scene_order).toEqual([{ name: 'A' }])
+    expect(j.current_scene).toBe('A')
+  })
+  it('says no for an unknown scene and refuses the last one', () => {
+    const j: any = make()
+    expect(removeSceneFromJson(j, 'zzz')).toBe(false)
+    removeSceneFromJson(j, 'B')
+    expect(() => removeSceneFromJson(j, 'A')).toThrow(RenameError)
+  })
+})
