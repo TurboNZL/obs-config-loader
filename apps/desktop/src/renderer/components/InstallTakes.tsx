@@ -23,14 +23,14 @@ export function InstallTakes({ repo, install, refresh }: { repo: RepoInfo; insta
     setAsk(null)
     if (!r.ok) setMsg({ tone: 'bad', text: r.error }); else { setMsg({ tone: 'good', text: r.alsoInObs ? `Removed “${name}” from the preset and from this OBS.` : `Removed “${name}” from the preset.` }); await load(); await refresh() }
   }
-  const row = (kind: 'layout' | 'output', id: string, name: string, note: string, dup: boolean) => {
+  const row = (kind: 'layout' | 'output', id: string, name: string, note: string, dup: boolean, exact: string) => {
     const k = (kind === 'layout' ? 'c:' : 'p:') + id
     return (
       <li key={k} className="py-2 border-t border-line first:border-0">
         <div className="flex items-center gap-3">
           <input type="checkbox" className="kind-local" aria-label={`Take ${kind === 'layout' ? 'scene collection' : 'profile'} ${name} from the preset`} checked={!skip.includes(k)} onChange={(e) => flip(k, e.target.checked)} />
           <Icon name={kind === 'layout' ? 'grid' : 'settings'} size={15} className="text-muted shrink-0" />
-          <div className="flex-1 min-w-0"><div className="text-sm truncate">{name} {dup && <Chip tone="warn">same name as another</Chip>}</div><div className="text-xs text-muted">{note}</div></div>
+          <div className="flex-1 min-w-0"><div className="text-sm truncate">{name} {dup && <Chip tone="warn">same name as another</Chip>}</div><div className="text-xs text-muted">{note}{dup && <> · called “{exact}” in OBS</>}</div></div>
           {dup && ask !== k && <button className="btn btn-ghost px-2 py-0.5 text-xs inline-flex items-center gap-1" onClick={() => setAsk(k)}><Icon name="trash" size={12} /> Remove…</button>}
         </div>
         {ask === k && (
@@ -50,8 +50,8 @@ export function InstallTakes({ repo, install, refresh }: { repo: RepoInfo; insta
       </div>
       {msg && <Message tone={msg.tone}>{msg.text}</Message>}
       <ul>
-        {ov.layouts.map((l) => row('layout', l.id, l.name, `scene collection · ${l.scenes} scenes · ${l.sources} sources`, twin(ov.layouts, l.name)))}
-        {ov.outputs.map((o) => row('output', o.id, o.name, 'profile (output and stream settings)', twin(ov.outputs, o.name)))}
+        {ov.layouts.map((l) => row('layout', l.id, l.name, `scene collection · ${l.scenes} scenes · ${l.sources} sources`, twin(ov.layouts, l.name), l.key))}
+        {ov.outputs.map((o) => row('output', o.id, o.name, 'profile (output and stream settings)', twin(ov.outputs, o.name), o.key))}
       </ul>
     </div>
   )
