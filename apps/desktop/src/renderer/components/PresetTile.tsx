@@ -11,6 +11,13 @@ import { applyPresetTo } from '../lib/applyPreset'
 import themes from '../../../../../vendor/turbothemes/dist/themes.json'
 
 const PALETTES = (themes as { palettes: { id: string; label: string; mode: string }[] }).palettes
+const STYLE_IDS = new Set((themes as { styles: { id: string }[] }).styles.map((x) => x.id))
+/** The window style that goes with a colour theme ("Persona" colours get the Persona look, "Win11 dark" the Windows 11 look), else the app's own style. */
+function styleFor(theme?: string | null): string | undefined {
+  if (!theme) return undefined
+  const base = theme.replace(/-(dark|light|onyx)$/, '').replace(/^fortnite-(\d)$/, 'fortnite$1')
+  return [theme, base].find((x) => STYLE_IDS.has(x)) ?? document.documentElement.getAttribute('data-ui') ?? undefined
+}
 import { StoragePanel } from './StoragePanel'
 import { Details, RenameOnline, type Msg } from './PresetDetails'
 import { OwnerPick } from './OwnerPick'
@@ -172,7 +179,7 @@ export function PresetTile({ repo, installs, gh, refresh, patch, apply, go, noti
   ] : []
 
   return (
-    <section data-theme={repo.theme || undefined} className="card p-3 space-y-2 min-w-0 h-full flex flex-col" aria-label={`Preset ${repo.name}`}>
+    <section data-theme={repo.theme || undefined} data-ui={styleFor(repo.theme)} className="card p-3 space-y-2 min-w-0 h-full flex flex-col" aria-label={`Preset ${repo.name}`}>
       {/* header: picture and name, then export and details */}
       <div className="flex items-center gap-2">
         {repo.icon ? <img src={repo.icon} alt="" width={28} height={28} className="rounded-theme shrink-0" /> : <Icon name="layers" size={18} className="text-muted shrink-0" />}
@@ -343,7 +350,7 @@ export function PresetTile({ repo, installs, gh, refresh, patch, apply, go, noti
               {repo.icon && <img src={repo.icon} alt="Preset picture" width={48} height={48} className="rounded-theme" />}
               <button className="btn px-3 py-1.5" disabled={busy} onClick={async () => { const r = await window.obsLoader.presets.setIcon(repo.path); if (!r.ok) setMsg({ tone: 'bad', text: r.error }); else if (!r.cancelled) await refresh() }}>{repo.icon ? 'Change picture…' : 'Choose a picture…'}</button>
               {repo.icon && <button className="btn btn-ghost px-3 py-1.5" disabled={busy} onClick={async () => { await window.obsLoader.presets.removeIcon(repo.path); await refresh() }}>Remove picture</button>}
-              <label className="text-sm ml-auto">Colours
+              <label className="text-sm ml-auto">Colours and look
                 <select className="input ml-2 px-2 py-1" aria-label="Colours for this preset" value={repo.theme ?? ''} onChange={async (e) => { await window.obsLoader.presets.setTheme(repo.path, e.target.value || null); await refresh() }}>
                   <option value="">Same as the app</option>
                   {PALETTES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
