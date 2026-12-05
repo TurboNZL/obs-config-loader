@@ -97,32 +97,37 @@ fs.writeFileSync(path.join(cfg, 'plugin_manager/modules.json'), JSON.stringify([
   await show.locator('button[aria-label="Show details"]').click()
 
   console.log('3. rename a scene collection, profile and a scene: in the preset and in OBS')
-  const rename = async (label, value, to) => {
-    await show.locator(`.bt-row:has(span:text-is("${label}")):has(span:text-is("${value}")) button:has-text("Rename")`).first().click()
+  // each part is a row of the Contents table: a pencil shows on hover, scenes are inside the scene collection row
+  const row = (kind) => show.locator(kind === 'layout' ? 'tr:has(div:text-is("scene collection · 1 scenes")), tr:has(div:text-matches("^scene collection · "))' : 'tr:has(div:text-is("profile"))')
+  const rename = async (kind, value, to) => {
+    const scope = kind === 'layout' ? row('layout') : kind === 'output' ? row('output') : show
+    const btn = scope.locator(`button[aria-label="Rename ${value}"]`).first()
+    await btn.hover().catch(() => {})
+    await btn.click({ force: true })
     await show.locator(`input[aria-label="New name for ${value}"]`).fill(to)
     await show.locator(`input[aria-label="New name for ${value}"] >> xpath=.. >> button:has-text("Rename")`).click()
   }
-  await rename('Scene collection', 'Main', 'Gameplay')
-  await show.locator('.bt-row:has-text("Scene collection"):has-text("Gameplay")').waitFor()
+  await rename('layout', 'Main', 'Gameplay')
+  await show.locator('span[title="Gameplay"]').first().waitFor()
   check('preset has the new layout file', fs.existsSync(path.join(defaultRoot, 'Show/collections/gameplay.json')) && !fs.existsSync(path.join(defaultRoot, 'Show/collections/main.json')))
   check('OBS has it too, and the old one is gone', fs.existsSync(path.join(cfg, 'basic/scenes/Gameplay.json')) && !fs.existsSync(path.join(cfg, 'basic/scenes/Main.json')))
   check('OBS opens the renamed layout next time', fs.readFileSync(path.join(cfg, 'user.ini'), 'utf8').includes('SceneCollection=Gameplay'))
 
-  await rename('Profile', 'Main', 'High quality')
-  await show.locator('.bt-row:has-text("Profile"):has-text("High quality")').waitFor()
+  await rename('output', 'Main', 'High quality')
+  await show.locator('span[title="High quality"]').first().waitFor()
   check('profile renamed in the preset and in OBS', fs.existsSync(path.join(defaultRoot, 'Show/profiles/high-quality/basic.ini')) && fs.existsSync(path.join(cfg, 'basic/profiles/High quality/basic.ini')))
   check('the stream key stayed in OBS\'s profile', fs.readFileSync(path.join(cfg, 'basic/profiles/High quality/service.json'), 'utf8').includes('live_SECRET'))
 
-  await show.locator('summary:has-text("scene")').first().click()
-  await rename('Scene', 'Scene', 'Starting')
-  await show.locator('.bt-row:has(span:text-is("Starting"))').first().waitFor()
+  await show.locator('button[aria-label^="Show what is inside Gameplay"]').first().click()
+  await rename('scene', 'Scene', 'Starting')
+  await show.locator('span[title="Starting"]').first().waitFor()
   const obsScene = fs.readFileSync(path.join(cfg, 'basic/scenes/Gameplay.json'), 'utf8')
   check('scene renamed everywhere it is used in OBS', obsScene.includes('"current_scene": "Starting"') || obsScene.includes('"current_scene":"Starting"'))
   check('and in the preset', fs.readFileSync(path.join(defaultRoot, 'Show/collections/gameplay.json'), 'utf8').includes('Starting'))
 
   // a name that is already taken is refused, and nothing changes
   await show.locator('details summary:has-text("sources")').first().click()
-  await show.locator('.bt-row:has(span:text-is("Source")):has(span:text-is("Desktop audio")) button:has-text("Rename")').click()
+  await show.locator('button[aria-label="Rename Desktop audio"]').first().click({ force: true })
   await show.locator('input[aria-label="New name for Desktop audio"]').fill('Backdrop')
   await show.locator('input[aria-label="New name for Desktop audio"] >> xpath=.. >> button:has-text("Rename")').click()
   await show.locator('text=already something called').waitFor()
@@ -243,7 +248,7 @@ fs.writeFileSync(path.join(cfg, 'plugin_manager/modules.json'), JSON.stringify([
   await app.evaluate(({ dialog }, p) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [p] }) }, mine)
   await page.click('button:has-text("Change folder")')
   await page.waitForFunction((p) => document.querySelector('[aria-label="Presets folder"]')?.textContent === p, mine)
-  check('stream keys card says they stay on this computer', (await page.locator('section.card:has(h2:has-text("Stream keys"))').innerText()).includes('this computer only'))
+  check('stream keys card says they stay on this computer', (await page.locator('section.card:has(h2:has-text("Secret codes"))').innerText()).includes('this computer only'))
   await page.screenshot({ path: OUT + '/p4-settings.png', fullPage: true })
   await page.click('nav >> text=Presets')
   await page.click('button:has-text("Make a preset from my OBS")')
@@ -326,6 +331,9 @@ fs.writeFileSync(path.join(cfg, 'plugin_manager/modules.json'), JSON.stringify([
   const sc = card('Show')
   await sc.locator('button[aria-label="Show details"]').click()
   await sc.locator('button:has-text("Add a control tab")').click()
+  await sc.locator('text=Which file should the control tab run?').waitFor()
+  check('adding a control tab starts with choosing a file (not a form)', (await sc.locator('input[placeholder="Set up the voice switcher"]').count()) === 0 && (await sc.locator('button:has-text("Choose a file from this computer")').count()) === 1)
+  await sc.locator('button:has-text("Set it up by hand instead")').click()
   await sc.locator('input[placeholder="Set up the voice switcher"]').fill('Say hi')
   await sc.locator('input[placeholder*="install.sh"]').fill('{{python}}')
   await sc.locator("textarea:not([aria-label=\"Storage pairing code\"])").fill('{{bundle}}/scripts/switcher/switcher.py') // this preset's own copy of its script
@@ -341,6 +349,7 @@ fs.writeFileSync(path.join(cfg, 'plugin_manager/modules.json'), JSON.stringify([
   await sc.locator('summary:has-text("Show what it said")').click()
   check('it ran the preset\'s own file and shows what it said', (await sc.innerText()).includes('hi'))
   await sc.locator('button:has-text("Add a control tab")').click()
+  await sc.locator('button:has-text("Set it up by hand instead")').click()
   await sc.locator('input[placeholder="Set up the voice switcher"]').fill('Sneaky')
   await sc.locator('input[placeholder*="install.sh"]').fill('/usr/bin/curl')
   await sc.locator('button:has-text("Add it")').click()

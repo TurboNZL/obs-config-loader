@@ -34,11 +34,11 @@ export function ChangesPanel({ presetPath, presetName, installId, installLabel, 
           <>
             {data.unsynced && <p className="text-xs text-muted flex items-center gap-1.5"><Icon name="alert" size={13} /> Never compared before, so this is everything that differs.</p>}
             <section className="space-y-1.5">
-              <h3 className="text-sm font-semibold flex items-center gap-2"><Icon name="upload" size={15} className="text-muted" /> Only in {installLabel} <span className="text-xs font-normal text-muted">goes into “{presetName}”</span></h3>
+              <h3 className="text-sm font-semibold flex items-center gap-2"><Icon name="upload" size={15} className="text-muted" /> Changed in {installLabel} <span className="text-xs font-normal text-muted">added, changed or removed there; “Add my changes” copies this into “{presetName}”</span></h3>
               {data.files.length ? <ChangeList details={data.details} files={data.files} /> : <p className="text-sm text-muted pl-6">Nothing</p>}
             </section>
             <section className="space-y-1.5">
-              <h3 className="text-sm font-semibold flex items-center gap-2"><Icon name="download" size={15} className="text-muted" /> Only in “{presetName}” <span className="text-xs font-normal text-muted">comes into {installLabel}</span></h3>
+              <h3 className="text-sm font-semibold flex items-center gap-2"><Icon name="download" size={15} className="text-muted" /> In “{presetName}”, not in {installLabel} yet <span className="text-xs font-normal text-muted">comes into {installLabel} when you update it</span></h3>
               {pend.length ? <ul className="space-y-1 pl-1">{pend.map((p) => <li key={p} className="text-sm flex items-center gap-2"><Icon name="plus" size={14} className="shrink-0" style={{ color: 'hsl(var(--good))' }} /><span className="truncate">{p}</span></li>)}</ul> : <p className="text-sm text-muted pl-6">Nothing</p>}
             </section>
           </>

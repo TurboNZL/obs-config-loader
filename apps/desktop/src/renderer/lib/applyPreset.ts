@@ -16,7 +16,7 @@ export async function applyPresetTo(presetPath: string, presetName: string, inst
     const [loc, secrets] = await Promise.all([window.obsLoader.locations.load(b.manifest.id), window.obsLoader.secrets.load(b.manifest.id)])
     const req = {
       handle: b.handle, installId, collections: b.manifest.collections.map((c) => c.id).filter((id) => !skip.includes('c:' + id)), profiles: b.manifest.profiles.map((c) => c.id).filter((id) => !skip.includes('p:' + id)),
-      variables: Object.fromEntries(Object.entries({ ...loc.variables, ...secrets }).filter(([, x]) => x !== '')), assetFiles: loc.assets,
+      variables: Object.fromEntries(Object.entries({ ...loc.variables, ...(skip.includes('keys') ? {} : secrets) }).filter(([, x]) => x !== '')), assetFiles: loc.assets,
       conflict: 'replace' as const, activate: true, preferPipewire: true, sourceChoices: {},
     }
     const plan = await window.obsLoader.import.plan(req)

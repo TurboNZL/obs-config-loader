@@ -90,7 +90,7 @@ export function HomePage({ installs, go }: { installs: InstallInfo[] | null; go:
         <Stat icon="cloud" value={`${online} / ${list.length}`} label="backed up on GitHub" kind="cloud" />
         <Stat icon="grid" value={String(total((o) => o.layouts.reduce((n, l) => n + l.scenes, 0)))} label={`scenes in ${plural(total((o) => o.layouts.length), 'scene collection')}`} />
         <Stat icon="image" value={String(total((o) => o.files.length))} label={`files used (${size(total((o) => o.files.reduce((n, f) => n + f.size, 0)))})`} />
-        <Stat icon="key" value={String(total((o) => o.keys.count))} label="stream keys kept on this computer" />
+        <Stat icon="key" value={String(total((o) => o.keys.count))} label="secret codes kept on this computer" />
         <Stat icon="drive" value={size(total((o) => o.sizeBytes))} label="space the presets take" kind="local" />
         <Stat icon="monitor" value={String(found.length)} label={found.length === 1 ? 'OBS on this computer' : 'OBS installs on this computer'} />
         <Stat icon="link" value={`${list.filter((f) => f.repo.installId).length} / ${list.length}`} label="presets linked to an OBS" />

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { PresetOverview, RepoInfo } from '../../../electron/api'
+import type { PresetDetails, PresetOverview, RepoInfo } from '../../../electron/api'
 import { Message, size } from '../ui'
 import { Icon, type IconName } from './Icon'
 import { StorageForm } from './StorageCard'
@@ -10,14 +10,71 @@ function Box({ checked, onChange, label, disabled, kind }: { checked: boolean; o
   return <input type="checkbox" aria-label={label} title={label} className={`kind-${kind}`} checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
 }
 
-function Row({ icon, label, aria, note, local, cloudOn, onLocal, onCloud, cloudDisabled, cloudNote, busy, store }: {
+/** The name of a part: a pencil shows when the pointer is over it, a trash icon removes it, a chevron opens what is inside. */
+function NameCell({ icon, label, note, edit, children }: { icon: IconName; label: string; note?: string; edit?: Edit; children?: React.ReactNode }) {
+  const [open, setOpen] = useState(false)
+  const [renaming, setRenaming] = useState(false)
+  const [text, setText] = useState(label)
+  const [err, setErr] = useState<string | null>(null)
+  const [ask, setAsk] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const go = async () => {
+    setBusy(true); setErr(null)
+    const e = await edit!.rename!(text)
+    setBusy(false)
+    if (e) setErr(e); else setRenaming(false)
+  }
+  return (
+    <div className="group">
+      <div className="flex items-center gap-1.5 text-sm">
+        {children ? <button className="btn btn-ghost p-0.5" aria-label={`${open ? 'Hide' : 'Show'} what is inside ${label}`} aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="down" size={13} className={open ? '' : '-rotate-90'} /></button> : <Icon name={icon} size={14} className="text-muted shrink-0" />}
+        {renaming ? (
+          <span className="flex items-center gap-1 min-w-0 flex-1">
+            <input className="input flex-1 min-w-0 px-2 py-0.5" autoFocus value={text} aria-label={`New name for ${label}`} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void go(); if (e.key === 'Escape') setRenaming(false) }} />
+            <button className="btn btn-accent px-2 py-0.5 text-xs" disabled={busy || !text.trim()} onClick={go}>{busy ? 'Renaming…' : 'Rename'}</button>
+            <button className="btn btn-ghost px-2 py-0.5 text-xs" onClick={() => setRenaming(false)}>Cancel</button>
+          </span>
+        ) : (
+          <>
+            <span className="min-w-0 truncate" title={label}>{label}</span>
+            {edit?.rename && <button className="btn btn-ghost p-0.5 opacity-0 group-hover:opacity-100 focus:opacity-100" aria-label={`Rename ${label}`} title="Rename" onClick={() => { setText(label); setRenaming(true); setErr(null) }}><Icon name="pencil" size={13} /></button>}
+            {edit?.remove && <button className="btn btn-ghost p-0.5 ml-auto" aria-label={`Remove ${label} from this preset`} title="Remove from this preset" onClick={() => setAsk(true)}><Icon name="trash" size={13} /></button>}
+          </>
+        )}
+      </div>
+      {note && <div className="text-xs text-muted pl-6">{note}</div>}
+      {err && <Message tone="bad">{err}</Message>}
+      {ask && edit?.remove && (
+        <div className="text-xs space-y-1 py-1 pl-6">
+          <p>{edit.remove.text}</p>
+          <div className="flex gap-2">
+            <button className="btn btn-accent px-3 py-1" disabled={busy} onClick={async () => { setBusy(true); const e = await edit.remove!.go(); setBusy(false); if (e) { setErr(e); setAsk(false) } }}>{busy ? 'Removing…' : 'Yes, remove it'}</button>
+            <button className="btn px-3 py-1" onClick={() => setAsk(false)}>Keep it</button>
+          </div>
+        </div>
+      )}
+      {open && children && <div className="pl-6 pt-1 space-y-0.5">{children}</div>}
+    </div>
+  )
+}
+
+type Edit = { rename?: (to: string) => Promise<string | null>; remove?: { text: string; go: () => Promise<string | null> } }
+
+/** One thing inside a scene collection or profile (a scene, or a profile file). */
+function InnerRow({ label, edit }: { label: string; edit: Edit }) {
+  return <div className="text-sm"><NameCell icon="file" label={label} edit={edit} /></div>
+}
+
+function Row({ indent, icon, label, aria, note, local, cloudOn, onLocal, onCloud, cloudDisabled, cloudNote, busy, store, edit, inside }: {
+  /** Rename / remove for this part, and what is inside it (shown when opened). */
+  edit?: Edit; inside?: React.ReactNode; indent?: boolean
   icon: IconName; label: string; aria?: string; note?: string; local: boolean; cloudOn: boolean; onLocal?: (on: boolean) => void; onCloud?: (on: boolean) => void; cloudDisabled?: boolean; cloudNote?: string; busy: boolean
   /** The third column: only files can be kept in the big-file storage. */
   store?: { on: boolean; set: (on: boolean) => void; disabled?: boolean; progress?: string }
 }) {
   return (
     <tr className="border-t border-line">
-      <td className="py-1.5 pr-2"><div className="flex items-center gap-2 text-sm"><Icon name={icon} size={14} className="text-muted" /><span className="min-w-0">{label}</span></div>{note && <div className="text-xs text-muted pl-6">{note}</div>}</td>
+      <td className={'py-1.5 pr-2 ' + (indent ? 'pl-6' : '')}><NameCell icon={icon} label={label} note={note} edit={edit}>{inside}</NameCell></td>
       <td className="text-center w-24">{onLocal ? <Box kind="local" checked={local} disabled={busy} onChange={onLocal} label={`Keep ${aria ?? label} on this computer`} /> : <Icon name="check" size={15} className="kind-local kind-text inline" />}</td>
       <td className="text-center w-24">
         {onCloud ? <Box kind="cloud" checked={cloudOn && local} disabled={busy || !local || cloudDisabled} onChange={onCloud} label={`Upload ${aria ?? label} to GitHub`} /> : <span title={cloudNote} className="text-muted text-xs">{cloudNote ?? '—'}</span>}
@@ -32,12 +89,14 @@ function Row({ icon, label, aria, note, local, cloudOn, onLocal, onCloud, cloudD
 
 /**
  * Where each part of a preset lives. The first column is the preset on this computer (it can hold everything); the second is what
- * is uploaded when the preset is backed up on GitHub. Stream keys are never uploaded.
+ * is uploaded when the preset is backed up on GitHub. Secret codes (stream keys, the remote-control password) are never uploaded.
  */
-export function StoragePanel({ repo, ov, changed }: { repo: RepoInfo; ov: PresetOverview; changed: () => Promise<void> }) {
+export function StoragePanel({ repo, ov, changed, installId }: { repo: RepoInfo; ov: PresetOverview; changed: () => Promise<void>; /** The OBS that follows this preset: renames and removals are done there too. */ installId?: string }) {
   const [msg, setMsg] = useState<Msg | null>(null)
   const [busy, setBusy] = useState(false)
   const online = !!repo.remoteUrl
+  const [det, setDet] = useState<PresetDetails | null>(null)
+  useEffect(() => { void window.obsLoader.presets.details(repo.path).then(setDet).catch(() => setDet(null)) }, [repo.path, repo.status.commits, ov])
   const [progress, setProgress] = useState<Record<string, string>>({})
   const [connecting, setConnecting] = useState(false)
   useEffect(() => window.obsLoader.storage.onProgress((p) => setProgress((cur) => ({ ...cur, [p.id]: p.done >= p.total ? '' : `${Math.round((p.done / Math.max(1, p.total)) * 100)}%` }))), [])
@@ -62,6 +121,23 @@ export function StoragePanel({ repo, ov, changed }: { repo: RepoInfo; ov: Preset
     else ex[part] = !keep
     return window.obsLoader.presets.setExclude(repo.path, ex)
   }
+  const reload = async () => { await changed() }
+  const renamer = (req: Parameters<typeof window.obsLoader.presets.rename>[0] extends infer R ? Omit<R, 'path' | 'installId' | 'to'> : never) => async (to: string) => {
+    const r = await window.obsLoader.presets.rename({ path: repo.path, installId, ...req, to } as never)
+    if (!r.ok) return r.error
+    await reload(); return null
+  }
+  const remover = (req: { kind: 'layout' | 'output'; id: string; scene?: string; file?: string }, what: string) => ({
+    text: installId
+      ? `Remove ${what} from this preset and delete it from the linked OBS? OBS must be closed. If it stayed in OBS, the next save would add it straight back.`
+      : `Remove ${what} from this preset? There is no linked OBS, so nothing in OBS changes. If an OBS still has it, saving from that OBS would add it back.`,
+    go: async () => {
+      const r = await window.obsLoader.presets.removePart({ path: repo.path, installId, ...req })
+      if (!r.ok) return r.error
+      setMsg({ tone: 'good', text: r.alsoInObs ? `Removed ${what} from the preset and from OBS.` : `Removed ${what} from the preset.` })
+      await reload(); return null
+    },
+  })
   const mediaUp = ov.files.filter((f) => f.cloud).map((f) => f.id)
   const copyOff = ov.files.filter((f) => !f.keepCopy).map((f) => f.id)
   const stored = ov.files.filter((f) => f.stored).map((f) => f.id)
@@ -107,22 +183,36 @@ export function StoragePanel({ repo, ov, changed }: { repo: RepoInfo; ov: Preset
           {ov.layouts.map((l) => (
             <Row busy={busy} key={'l' + l.id} icon="grid" label={l.name} aria={`scene collection ${l.name}`} note={`scene collection · ${l.scenes} scenes`} local={l.local} cloudOn={l.cloud}
               onLocal={(on) => run(() => exclude('collections', l.key, on), 'Changed. It applies the next time you update this preset from OBS.')}
-              onCloud={(on) => cloud({ layouts: flip(skippedLayouts, l.id, on) })} />
+              onCloud={(on) => cloud({ layouts: flip(skippedLayouts, l.id, on) })}
+              edit={{ rename: renamer({ kind: 'layout', id: l.id }), remove: remover({ kind: 'layout', id: l.id }, `the scene collection “${l.name}”`) }}
+              inside={det?.layouts.find((x) => x.id === l.id) ? [
+                ...det.layouts.find((x) => x.id === l.id)!.scenes.map((sc) => (
+                  <InnerRow key={'s' + sc} label={sc} edit={{ rename: renamer({ kind: 'scene', layoutId: l.id, from: sc }), remove: remover({ kind: 'layout', id: l.id, scene: sc }, `the scene “${sc}”`) }} />
+                )),
+                ...(det.layouts.find((x) => x.id === l.id)!.sources.length ? [
+                  <details key="src" className="text-sm"><summary className="cursor-pointer text-muted text-xs">{det.layouts.find((x) => x.id === l.id)!.sources.length} sources (images, captures, browsers…)</summary>
+                    {det.layouts.find((x) => x.id === l.id)!.sources.map((so) => <InnerRow key={'o' + so} label={so} edit={{ rename: renamer({ kind: 'scene', layoutId: l.id, from: so }) }} />)}
+                  </details>] : []),
+              ] : undefined} />
           ))}
           {ov.outputs.map((o) => (
             <Row busy={busy} key={'o' + o.id} icon="settings" label={o.name} aria={`profile ${o.name}`} note="profile" local={o.local} cloudOn={o.cloud}
               onLocal={(on) => run(() => exclude('profiles', o.key, on), 'Changed. It applies the next time you update this preset from OBS.')}
-              onCloud={(on) => cloud({ outputs: flip(skippedOutputs, o.id, on) })} />
+              onCloud={(on) => cloud({ outputs: flip(skippedOutputs, o.id, on) })}
+              edit={{ rename: renamer({ kind: 'output', id: o.id }), remove: remover({ kind: 'output', id: o.id }, `the profile “${o.name}”`) }}
+              inside={(det?.outputs.find((x) => x.id === o.id)?.files.length ?? 0) > 0 ? det!.outputs.find((x) => x.id === o.id)!.files.map((f) => (
+                <InnerRow key={f} label={f} edit={f === 'basic.ini' ? {} : { remove: remover({ kind: 'output', id: o.id, file: f }, `“${f}” from the profile “${o.name}”`) }} />
+              )) : undefined} />
           ))}
+          {(ov.remoteControl.present || !ov.remoteControl.local) && (
+            <Row indent busy={busy} icon="plug" label="Remote control (WebSocket)" note="part of the profile · its password is under Secret codes" local={ov.remoteControl.local} cloudOn={ov.remoteControl.cloud}
+              onLocal={(on) => run(() => exclude('remoteControl', undefined, on), 'Changed. It applies the next time you update this preset from OBS.')}
+              onCloud={(on) => cloud({ remoteControl: !on })} />
+          )}
           {(ov.scripts.names.length > 0 || !ov.scripts.local) && (
             <Row busy={busy} icon="code" label="Scripts" note={ov.scripts.names.length ? ov.scripts.names.join(', ') : 'left out of this preset'} local={ov.scripts.local} cloudOn={ov.scripts.cloud}
               onLocal={(on) => run(() => exclude('scripts', undefined, on), 'Changed. It applies the next time you update this preset from OBS.')}
               onCloud={(on) => cloud({ scripts: !on })} />
-          )}
-          {(ov.remoteControl.present || !ov.remoteControl.local) && (
-            <Row busy={busy} icon="plug" label="Remote-control settings (WebSocket)" note="the password is never kept in the preset" local={ov.remoteControl.local} cloudOn={ov.remoteControl.cloud}
-              onLocal={(on) => run(() => exclude('remoteControl', undefined, on), 'Changed. It applies the next time you update this preset from OBS.')}
-              onCloud={(on) => cloud({ remoteControl: !on })} />
           )}
           {ov.files.map((f) => (
             <Row busy={busy} key={'f' + f.id} icon="image" label={f.filename} note={`${f.size ? size(f.size) : 'size unknown'}${f.available ? '' : ' · not on this computer'}`} local={f.keepCopy} cloudOn={f.cloud}
@@ -135,14 +225,14 @@ export function StoragePanel({ repo, ov, changed }: { repo: RepoInfo; ov: Preset
               }}
               />
           ))}
-          <Row busy={busy} icon="key" label="Stream keys" note={ov.keys.count ? `${ov.keys.count} kept` : 'none kept yet'} local={ov.keys.keep} cloudOn={false}
+          <Row busy={busy} icon="key" label="Secret codes" note={ov.keys.count ? `${ov.keys.count} kept · stream keys and the remote-control password` : 'none kept yet · stream keys and the remote-control password'} local={ov.keys.keep} cloudOn={false}
             onLocal={(on) => run(() => window.obsLoader.presets.setStorage(repo.path, { keepKeys: on }), on ? 'Changed. Keys are kept the next time you update this preset from OBS.' : 'Changed. The keys that were kept were removed from this preset.')}
             cloudNote="never" />
         </tbody>
       </table>
       {ov.files.some((f) => f.tooBigForGithub) && <p className="text-xs text-muted">GitHub does not accept a file over 100 MB, so the biggest files can only stay on this computer{storageOn ? ' or go in your big-file storage' : ' (or go in a file when you export). Set up big-file storage under Settings to keep them online without GitHub'}.</p>}
       <details className="text-xs text-muted">
-        <summary className="cursor-pointer">Why can't stream keys go to GitHub?</summary>
+        <summary className="cursor-pointer">Why can't secret codes go to GitHub?</summary>
         <p className="mt-1">GitHub has a place for secrets (“Actions secrets”), but it is write-only: a program can put a secret in, and only GitHub's own automation can use it. Nothing, not even you or this app, can read it back. So a key stored there could never be brought to another computer. Keys stay in the preset on this computer; to move them, export the preset to a file with “Include my stream keys” ticked and keep that file private.</p>
       </details>
     </div>

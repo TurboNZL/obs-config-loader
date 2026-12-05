@@ -15,7 +15,7 @@ export function friendlyFile(file: string): string {
   if (file === 'global/obs-websocket.json') return 'Remote-control settings (WebSocket)'
   if ((m = file.match(/^scripts\/projects\/[^/]+\/(.+)$/))) return `Script folder file: ${m[1]}`
   if ((m = file.match(/^scripts\/[^/]+\/(.+)$/))) return `Script: ${m[1]}`
-  if (file === 'local/keys.json') return 'Stream keys (kept only inside the preset, on this computer)'
+  if (file === 'local/keys.json') return 'Secret codes (kept only inside the preset, on this computer)'
   if ((m = file.match(/^local\/media\/[^/]+\/(.+)$/))) return `Copy of the file ${m[1]}`
   if ((m = file.match(/^media\/[^/]+\/(.+)$/))) return `File: ${m[1]}`
   return file
@@ -49,7 +49,7 @@ export function ChangeList({ details, files }: { details?: ChangeDetail[]; files
           <div className="text-sm font-medium flex items-center gap-2">
             <Icon name={partIcon(d.file)} size={14} className="text-muted shrink-0" />
             <span className="flex-1 min-w-0 truncate" title={friendlyFile(d.file)}>{friendlyFile(d.file)}</span>
-            {!d.items?.length && <Mark status={d.status === 'added' ? 'added' : d.status === 'deleted' ? 'deleted' : 'changed'} />}
+            {!d.items?.length && <><Mark status={d.status === 'added' ? 'added' : d.status === 'deleted' ? 'deleted' : 'changed'} /><span className="text-xs text-muted">{d.status === 'added' ? 'new' : d.status === 'deleted' ? 'removed' : 'changed'}</span></>}
             {d.local && <Chip icon="drive">this computer only</Chip>}
           </div>
           {d.items && d.items.length > 0 && (

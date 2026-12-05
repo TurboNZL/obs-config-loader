@@ -4,7 +4,9 @@ import { Card, Chip, Message, plural } from '../ui'
 import { Icon } from './Icon'
 
 type Msg = { tone: 'good' | 'warn' | 'bad'; text: string }
-const show = (i: { name: string; email: string } | null) => (i ? `${i.name} <${i.email}>` : 'this computer’s own git name')
+type Who = { name: string; email: string } | null
+/** The name a save will carry: the app's choice, else what git itself would use in that folder (it has several ways to set that, including per-folder ones). */
+const show = (i: Who, gitOwn?: Who) => (i ? `${i.name} <${i.email}>` : gitOwn ? `${gitOwn.name} <${gitOwn.email}> (what git itself uses here)` : 'whatever git finds (it has no name set up here, so it may ask you for one)')
 
 /** Settings: who the saves this app makes are by. Never changes this computer's own git settings. */
 export function IdentityCard() {
@@ -26,7 +28,7 @@ export function IdentityCard() {
   }
   return (
     <Card title={<span className="inline-flex items-center gap-2"><Icon name="user" /> Who your saves are by</span>} right={<Chip tone="good" icon="drive">this app only</Chip>}>
-      <p className="text-sm text-muted">Every save in a preset is stamped with a name and an email address, and a preset on GitHub shows them to anyone who can see it. This is what the app uses. Your computer's own git settings are never read for this and never changed.</p>
+      <p className="text-sm text-muted">Every save in a preset is stamped with a name and an email address, and a preset on GitHub shows them to anyone who can see it. This is what the app uses. Your computer's own git settings are never changed. Until you choose here, new saves use whatever git itself would use in that preset’s folder.</p>
       <label className="flex items-start gap-2 text-sm">
         <input type="radio" name="who" className="mt-1" checked={mode === 'github'} disabled={!st.github} onChange={() => setMode('github')} />
         <span>
@@ -49,7 +51,7 @@ export function IdentityCard() {
       {msg && <Message tone={msg.tone}>{msg.text}</Message>}
       <div className="flex items-center gap-3 flex-wrap">
         <button className="btn btn-accent px-3 py-1.5" onClick={save}>Save</button>
-        <span className="text-xs text-muted">New saves are by: {show(st.effective)}. A single preset can have its own name (under its details).</span>
+        <span className="text-xs text-muted">New saves are by: {show(st.effective, st.gitOwn)}. A single preset can have its own name (under its details).</span>
       </div>
     </Card>
   )
@@ -87,7 +89,7 @@ export function PresetIdentity({ repo, refresh }: { repo: RepoInfo; refresh: () 
       <h3 className="font-semibold text-sm flex items-center gap-2"><Icon name="user" size={14} /> Who the saves are by</h3>
       <p className="text-xs text-muted">
         {a.authors.length === 0 ? 'No saves yet.' : <>Saves in this preset are by: {a.authors.map((x) => `${x.name} <${x.email}> (${x.saves})`).join(', ')}.</>}
-        {' '}New saves are by {show(a.effective)}{a.own ? ' (this preset’s own name)' : ''}.
+        {' '}New saves are by {show(a.effective, a.gitOwn)}{a.own ? ' (this preset’s own name)' : ''}.
       </p>
       {msg && <Message tone={msg.tone}>{msg.text}</Message>}
       <div className="grid gap-2 sm:grid-cols-2">
