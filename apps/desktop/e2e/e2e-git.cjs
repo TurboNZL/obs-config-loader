@@ -80,8 +80,7 @@ const inst = (page) => page.locator('section[aria-label^="Installation"]').first
 const addMine = async (page) => {
   await page.click('nav >> text=Installations')
   const t = inst(page)
-  await t.locator('button:has-text("Add my changes")').click()
-  await t.locator('[role="status"], [role="alert"]').filter({ hasText: /Added your changes|already has everything|clash|Could not|went wrong/ }).first().waitFor()
+  if (await require('./card-helper.cjs').addIfAny(t)) await t.locator('[role="status"], [role="alert"]').filter({ hasText: /Added your changes|already has everything|clash|Could not|went wrong/ }).first().waitFor()
   const text = await t.innerText()
   await page.click('nav >> text=Presets')
   return text
@@ -170,7 +169,7 @@ const openBackup = async (t) => { await t.locator('button:has-text("Back up onli
   await addMine(page)
   await ghSync(main)
   await page.screenshot({ path: OUT + '/g3-save-conflict.png', fullPage: true })
-  check('OBS won the clashing line without asking', JSON.parse(fs.readFileSync(rp, 'utf8')).current_scene === 'FROM OBS')
+  check('which scene is selected is not a change: it was not saved over the preset\'s own', JSON.parse(fs.readFileSync(rp, 'utf8')).current_scene === 'FROM THE AI')
 
   console.log('6. a second repository, published afterwards with one click')
   await page.click('button:has-text("Make a preset from my OBS")')
@@ -227,7 +226,7 @@ const openBackup = async (t) => { await t.locator('button:has-text("Back up onli
   await page.waitForSelector('text=Here is what will happen')
   await page.click('button:has-text("Apply to OBS")')
   await page.waitForSelector('text=Done.')
-  check('OBS now has the repository state', readScene().current_scene === 'FROM OBS')
+  check('OBS now has the repository state', readScene().current_scene === 'FROM THE AI')
 
   console.log('9. a file made from an online preset knows where it lives: open it anywhere and get the latest')
   const JSZip = require(require.resolve('jszip', { paths: [path.join(APP, '../../packages/core')] }))
