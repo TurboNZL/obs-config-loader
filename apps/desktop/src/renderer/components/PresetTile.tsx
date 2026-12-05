@@ -267,7 +267,7 @@ export function PresetTile({ repo, installs, gh, refresh, patch, apply, go, noti
         <ManagerDialog
           title={`Manage “${repo.name}”`} icon="layers" ariaLabel={`Manage ${repo.name}`} initial={managerTab} onClose={() => setOpen(false)}
           tabs={[
-            { id: 'contents', label: 'Contents', icon: 'layers', content: <div className="space-y-6"><Details repo={repo} installId={linkedId} refresh={refresh} obsNote notify={notify} part="names" /><Details repo={repo} installId={linkedId} refresh={refresh} obsNote notify={notify} part="needs" /></div> },
+            { id: 'contents', label: 'Contents', icon: 'layers', content: <div className="space-y-6"><Details repo={repo} installId={linkedId} refresh={refresh} obsNote notify={notify} part="names" /></div> },
             { id: 'kept', label: 'Where parts are kept', icon: 'drive', content: <div className="space-y-6">{ov && <StoragePanel repo={repo} ov={ov} changed={async () => { await loadOverview(); await refresh() }} />}<Details repo={repo} installId={linkedId} refresh={refresh} obsNote notify={notify} part="location" /></div> },
             { id: 'online', label: 'Online backup', icon: 'cloud', content: <div className="space-y-4">{online ? <div className="space-y-2">
             <h3 className="font-semibold text-sm flex items-center gap-2"><Icon name="cloud" size={14} /> Online backup</h3>
@@ -333,7 +333,7 @@ export function PresetTile({ repo, installs, gh, refresh, patch, apply, go, noti
               </div>
             )}
           </div></div> },
-            { id: 'apply', label: 'Apply to an OBS', icon: 'monitor', content: <section className="space-y-2"><h3 className="font-semibold text-sm">Apply to an OBS</h3><p className="text-sm text-muted">Look through what this preset would change in an OBS, choose which OBS, and answer anything it needs before it is put in. The “Apply to OBS” button on the tile skips this and applies everything.</p><button className="btn px-3 py-1.5" onClick={() => { setOpen(false); apply(repo.path) }}>Review before applying…</button></section> },
+            ...(users.length === 0 ? [{ id: 'apply', label: 'Apply to an OBS', icon: 'monitor' as const, content: <section className="space-y-2"><h3 className="font-semibold text-sm">Apply to an OBS</h3><p className="text-sm text-muted">No OBS uses this preset yet. Look through what it would change, choose which OBS, and answer anything it needs before it is put in. (Once an OBS is linked to the preset, this lives in that OBS’s Manage window.)</p><button className="btn px-3 py-1.5" onClick={() => { setOpen(false); apply(repo.path) }}>Review before applying…</button></section> }] : []),
             { id: 'translate', label: 'On other computers', icon: 'refresh', content: <Details repo={repo} installId={linkedId} refresh={refresh} obsNote notify={notify} part="translations" /> },
             { id: 'tabs', label: 'Control tabs', icon: 'play', content: <SetupSteps presetPath={repo.path} authoring onChanged={() => setTabsTick((n) => n + 1)} /> },
             { id: 'look', label: 'Picture & colours', icon: 'palette', content: <section className="space-y-2">

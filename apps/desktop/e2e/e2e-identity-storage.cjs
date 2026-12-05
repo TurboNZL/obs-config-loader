@@ -112,7 +112,7 @@ const s3 = http.createServer((req, res) => {
   await page.click('nav >> text=Presets')
   const show = card('Show')
   await page.click('nav >> text=Installations')
-  await page.locator('section[aria-label^="Installation"]').first().locator('button:has-text("Add my changes")').click()
+  await require('./card-helper.cjs').addIfAny(page.locator('section[aria-label^="Installation"]').first())
   await page.locator('section[aria-label^="Installation"]').first().locator('[role="status"]:has-text("Added your changes")').waitFor()
   await page.click('nav >> text=Presets')
   await show.locator('button:text-is("Sync with GitHub")').click()

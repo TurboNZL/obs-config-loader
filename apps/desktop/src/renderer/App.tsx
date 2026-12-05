@@ -85,7 +85,7 @@ export function App() {
       </nav>
       <main className="flex-1 overflow-y-auto">
         {tab === 'home' && <HomePage installs={installs} go={(t) => go(t)} />}
-        {tab === 'installs' && <InstallsPage installs={installs} refresh={refresh} go={go} />}
+        {tab === 'installs' && <InstallsPage installs={installs} refresh={refresh} go={go} applyRepo={applyRepo} />}
         {tab === 'import' && <ImportPage installs={installs} preselect={preselect} openPath={openPath} refresh={refresh} onBack={() => go('presets')} />}
         {tab === 'presets' && <PresetsPage installs={installs} applyRepo={applyRepo} go={(t) => go(t)} startWith={preselect} refreshInstalls={refresh} />}
         {tab === 'settings' && <SettingsPage />}

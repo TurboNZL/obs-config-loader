@@ -37,3 +37,11 @@ module.exports = (page, sel = (n) => `section.card:has(h2:text-is("${n}"))`) => 
     },
   })
 }
+
+// "Add my changes" only exists while there is something to add: wait until the card has finished looking, then press it if it is there.
+module.exports.addIfAny = async (card) => {
+  await card.page().waitForFunction(() => { const c = document.querySelector('section[aria-label^="Installation"]'); return !!c && !/Checking…/.test(c.innerText) }, null, { timeout: 30000 })
+  const b = card.locator('button:has-text("Add my changes")')
+  if (await b.count()) { await b.click(); return true }
+  return false
+}
