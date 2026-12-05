@@ -11,17 +11,12 @@ import { applyPresetTo } from '../lib/applyPreset'
 import themes from '../../../../../vendor/turbothemes/dist/themes.json'
 
 const PALETTES = (themes as { palettes: { id: string; label: string; mode: string }[] }).palettes
-const STYLE_IDS = new Set((themes as { styles: { id: string }[] }).styles.map((x) => x.id))
-/** The window style that goes with a colour theme ("Persona" colours get the Persona look, "Win11 dark" the Windows 11 look), else the app's own style. */
-function styleFor(theme?: string | null): string | undefined {
-  if (!theme) return undefined
-  const base = theme.replace(/-(dark|light|onyx)$/, '').replace(/^fortnite-(\d)$/, 'fortnite$1')
-  return [theme, base].find((x) => STYLE_IDS.has(x)) ?? document.documentElement.getAttribute('data-ui') ?? undefined
-}
 import { StoragePanel } from './StoragePanel'
 import { Details, RenameOnline, type Msg } from './PresetDetails'
 import { OwnerPick } from './OwnerPick'
-import { SetupSteps, ControlTabButtons } from './SetupSteps'
+import { SetupSteps } from './SetupSteps'
+import { presetLook } from '../lib/look'
+import { takeOpenRequest } from '../lib/openPreset'
 
 /** Clashes in words (“Scene “Minecraft” › Source “Game”: capture window”), without the name of the file they are in. */
 const clashWords = (c?: { where: string }[]) => (c ?? []).map((x) => x.where.replace(/^[^:]+\.json: /, ''))
@@ -57,7 +52,6 @@ export function PresetTile({ repo, installs, gh, refresh, patch, apply, go, noti
   const [priv, setPriv] = useState(true)
   const [org, setOrg] = useState('')
   const [open, setOpen] = useState(false)
-  const [tabsTick, setTabsTick] = useState(0)
   const [managerTab, setManagerTab] = useState<string | undefined>()
   const [ghName, setGhName] = useState(repo.name.replace(/^obs-config-/i, ''))
   const [exporting, setExporting] = useState(false)
@@ -171,6 +165,7 @@ export function PresetTile({ repo, installs, gh, refresh, patch, apply, go, noti
     await refresh()
   }
   const openManager = (tab?: string) => { setManagerTab(tab); setOpen(true) }
+  useEffect(() => { if (takeOpenRequest(repo.path)) setOpen(true) }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const counts = ov ? [
     plural(ov.layouts.length, 'scene collection'), plural(ov.outputs.length, 'profile'),
@@ -179,7 +174,7 @@ export function PresetTile({ repo, installs, gh, refresh, patch, apply, go, noti
   ] : []
 
   return (
-    <section data-theme={repo.theme || undefined} data-ui={styleFor(repo.theme)} className="card p-3 space-y-2 min-w-0 h-full flex flex-col" aria-label={`Preset ${repo.name}`}>
+    <section {...presetLook(repo.theme)} className="card p-3 space-y-2 min-w-0 h-full flex flex-col overflow-hidden" aria-label={`Preset ${repo.name}`}>
       {/* header: picture and name, then export and details */}
       <div className="flex items-center gap-2">
         {repo.icon ? <img src={repo.icon} alt="" width={28} height={28} className="rounded-theme shrink-0" /> : <Icon name="layers" size={18} className="text-muted shrink-0" />}
@@ -209,7 +204,6 @@ export function PresetTile({ repo, installs, gh, refresh, patch, apply, go, noti
         <button className="btn px-3 py-1.5 w-full" disabled={busy || usable.length === 0} onClick={() => void applyNow()}>{busy ? 'Applying…' : 'Apply to OBS'}</button>
       )}
 
-      <ControlTabButtons key={tabsTick} presetPath={repo.path} />
 
       {msg && <Message tone={msg.tone}>{msg.text}</Message>}
 
@@ -342,7 +336,7 @@ export function PresetTile({ repo, installs, gh, refresh, patch, apply, go, noti
           </div></div> },
             ...(users.length === 0 ? [{ id: 'apply', label: 'Apply to an OBS', icon: 'monitor' as const, content: <section className="space-y-2"><h3 className="font-semibold text-sm">Apply to an OBS</h3><p className="text-sm text-muted">No OBS uses this preset yet. Look through what it would change, choose which OBS, and answer anything it needs before it is put in. (Once an OBS is linked to the preset, this lives in that OBS’s Manage window.)</p><button className="btn px-3 py-1.5" onClick={() => { setOpen(false); apply(repo.path) }}>Review before applying…</button></section> }] : []),
             { id: 'translate', label: 'On other computers', icon: 'refresh', content: <Details repo={repo} installId={linkedId} refresh={refresh} obsNote notify={notify} part="translations" /> },
-            { id: 'tabs', label: 'Control tabs', icon: 'play', content: <SetupSteps presetPath={repo.path} authoring onChanged={() => setTabsTick((n) => n + 1)} /> },
+            { id: 'tabs', label: 'Control tabs', icon: 'play', content: <SetupSteps presetPath={repo.path} authoring /> },
             { id: 'look', label: 'Picture & colours', icon: 'palette', content: <section className="space-y-2">
             <h3 className="font-semibold text-sm">Picture and colours</h3>
             <p className="text-xs text-muted">The picture is cut to a square and made one small size (128 × 128). It is kept inside the preset, so it goes to GitHub with it. The colours are only for how this preset looks on this computer.</p>

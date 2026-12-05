@@ -56,7 +56,7 @@ export function SetupSteps({ presetPath, authoring, onChanged, title, card, inst
             {s.command
               ? <button className={'btn px-3 py-1 ' + (s.ranBefore ? '' : 'btn-accent')} disabled={busy} onClick={() => void start(s)}>{run?.id === s.id && busy ? 'Running…' : s.mode === 'open' || s.mode === 'tab' ? 'Open it' : s.ranBefore ? 'Run again' : 'Run'}</button>
               : null}
-            {authoring && s.mode === 'tab' && <label className="text-xs inline-flex items-center gap-1"><input type="checkbox" checked={s.pin} onChange={async (e) => { await window.obsLoader.setup.setPin(presetPath, s.id, e.target.checked); await load(); onChanged?.() }} /> Button on the cards</label>}
+            {authoring && installId && s.mode === 'tab' && <label className="text-xs inline-flex items-center gap-1"><input type="checkbox" checked={s.pin} onChange={async (e) => { await window.obsLoader.setup.setPin(presetPath, s.id, e.target.checked); await load(); onChanged?.() }} /> Button on the cards</label>}
             {authoring && <button className="btn btn-ghost px-2 py-0.5 text-xs" onClick={async () => { await window.obsLoader.setup.remove(presetPath, s.id); await load(); onChanged?.() }}>Remove</button>}
           </div>
           {s.why && <p className="text-xs text-muted">{s.why}</p>}
@@ -86,13 +86,13 @@ export function SetupSteps({ presetPath, authoring, onChanged, title, card, inst
       ))}
       {error && <Message tone="bad">{error}</Message>}
       {authoring && (adding
-        ? <AddStep presetPath={presetPath} folders={folders} onDone={async (added) => { setAdding(false); if (added) { await load(); onChanged?.() } }} />
+        ? <AddStep canPin={!!installId} presetPath={presetPath} folders={folders} onDone={async (added) => { setAdding(false); if (added) { await load(); onChanged?.() } }} />
         : <button className="btn btn-ghost px-3 py-1 text-sm" onClick={() => setAdding(true)}>Add a control tab…</button>)}
     </Wrap>
   )
 }
 
-function AddStep({ presetPath, folders, onDone }: { presetPath: string; folders: string[]; onDone: (added: boolean) => void }) {
+function AddStep({ presetPath, folders, onDone, canPin }: { canPin?: boolean; presetPath: string; folders: string[]; onDone: (added: boolean) => void }) {
   const [title, setTitle] = useState('')
   const [why, setWhy] = useState('')
   const [windows, setWindows] = useState('')
@@ -119,7 +119,7 @@ function AddStep({ presetPath, folders, onDone }: { presetPath: string; folders:
       {folders.length > 0 && <p className="text-xs text-muted">Folders this preset knows: <span className="mono">{folders.join(', ')}</span></p>}
       <Choice checked={open} onChange={setOpen} title="It opens its own window" help="Start it and leave it running, instead of waiting for it to finish." />
       <Choice checked={optional} onChange={setOptional} title="Optional" />
-      <Choice checked={pin && !!tab.trim()} onChange={setPin} title="Show a button for it on the cards" help="On this preset's tile and on every installation that uses it. Needs a tab name above." />
+      {canPin && <Choice checked={pin && !!tab.trim()} onChange={setPin} title="Show a button for it on this installation's card" help="The button shows on every installation that uses this preset. Needs a tab name above." />}
       {error && <Message tone="bad">{error}</Message>}
       <div className="flex gap-2">
         <button className="btn btn-accent px-3 py-1" onClick={() => void save()}>Add it</button>

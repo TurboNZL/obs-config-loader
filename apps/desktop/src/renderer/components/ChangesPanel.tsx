@@ -32,14 +32,14 @@ export function ChangesPanel({ presetPath, presetName, installId, installLabel, 
         {!data && !err && <p className="text-sm text-muted">Looking…</p>}
         {data && (
           <>
-            {data.unsynced && <Message tone="warn">{installLabel} and “{presetName}” have never been compared on this computer, so this is everything that differs between them.</Message>}
-            <section className="space-y-1">
-              <h3 className="text-sm font-semibold">In {installLabel}, not yet in “{presetName}”</h3>
-              {data.files.length ? <ChangeList details={data.details} files={data.files} obsName={installLabel} /> : <p className="text-sm text-muted">Nothing.</p>}
+            {data.unsynced && <p className="text-xs text-muted flex items-center gap-1.5"><Icon name="alert" size={13} /> Never compared before, so this is everything that differs.</p>}
+            <section className="space-y-1.5">
+              <h3 className="text-sm font-semibold flex items-center gap-2"><Icon name="upload" size={15} className="text-muted" /> Only in {installLabel} <span className="text-xs font-normal text-muted">goes into “{presetName}”</span></h3>
+              {data.files.length ? <ChangeList details={data.details} files={data.files} /> : <p className="text-sm text-muted pl-6">Nothing</p>}
             </section>
-            <section className="space-y-1">
-              <h3 className="text-sm font-semibold">In “{presetName}”, not yet in {installLabel}</h3>
-              {pend.length ? <ul className="text-sm list-disc pl-5">{pend.map((p) => <li key={p}>{p}</li>)}</ul> : <p className="text-sm text-muted">Nothing.</p>}
+            <section className="space-y-1.5">
+              <h3 className="text-sm font-semibold flex items-center gap-2"><Icon name="download" size={15} className="text-muted" /> Only in “{presetName}” <span className="text-xs font-normal text-muted">comes into {installLabel}</span></h3>
+              {pend.length ? <ul className="space-y-1 pl-1">{pend.map((p) => <li key={p} className="text-sm flex items-center gap-2"><Icon name="plus" size={14} className="shrink-0" style={{ color: 'hsl(var(--good))' }} /><span className="truncate">{p}</span></li>)}</ul> : <p className="text-sm text-muted pl-6">Nothing</p>}
             </section>
           </>
         )}

@@ -65,7 +65,7 @@ export function PresetsPage({ installs, applyRepo, go, startWith, refreshInstall
 
       {repos?.length === 0 && !adding && !skipped && <Onboarding gitOk={!!git?.available} ghConnected={gh.connected} onFile={importFile} onObs={() => setAdding('new')} onGithub={() => setAdding('get')} onSettings={() => go('settings')} onSkip={() => { setSkipped(true); try { localStorage.setItem('obscl.onboardingSkipped', '1') } catch { /* not kept */ } }} />}
       {repos?.length === 0 && !adding && skipped && <Message tone="warn">You have no presets yet. Press “Make a preset from my OBS” to make your first one, or “Import a file…” if someone sent you one.</Message>}
-      <div className="grid gap-4 grid-cols-1 min-[820px]:grid-cols-2 min-[1500px]:grid-cols-3 items-stretch">
+      <div className="grid gap-4 grid-cols-1 min-[820px]:grid-cols-2 min-[1500px]:grid-cols-3 auto-rows-[15.5rem]">
         {repos?.map((r) => (
           <PresetTile
             key={r.path} repo={r} installs={installs ?? []} gh={gh} refresh={refresh} patch={patch} apply={applyRepo} go={go} notify={setNotice} tick={tick}

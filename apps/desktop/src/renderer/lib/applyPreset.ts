@@ -1,4 +1,5 @@
 import { plural } from '../ui'
+import { skippedParts } from './takes'
 
 export interface ApplyOutcome { ok: boolean; tone: 'good' | 'warn' | 'bad'; text: string }
 
@@ -7,13 +8,14 @@ export interface ApplyOutcome { ok: boolean; tone: 'good' | 'warn' | 'bad'; text
  * does not apply and says why, so the caller can point to the step-by-step page.
  */
 export async function applyPresetTo(presetPath: string, presetName: string, installId: string, installLabel: string): Promise<ApplyOutcome> {
+  const skip = skippedParts(installId)
   const why = (text: string): ApplyOutcome => ({ ok: false, tone: 'warn', text: `${text} To go through it step by step, use “Review before applying…” in the preset’s details.` })
   try {
     const b = await window.obsLoader.bundle.openPath(presetPath)
     if (!b || 'error' in b) return { ok: false, tone: 'bad', text: b && 'error' in b ? b.error : 'Could not open the preset.' }
     const [loc, secrets] = await Promise.all([window.obsLoader.locations.load(b.manifest.id), window.obsLoader.secrets.load(b.manifest.id)])
     const req = {
-      handle: b.handle, installId, collections: b.manifest.collections.map((c) => c.id), profiles: b.manifest.profiles.map((c) => c.id),
+      handle: b.handle, installId, collections: b.manifest.collections.map((c) => c.id).filter((id) => !skip.includes('c:' + id)), profiles: b.manifest.profiles.map((c) => c.id).filter((id) => !skip.includes('p:' + id)),
       variables: Object.fromEntries(Object.entries({ ...loc.variables, ...secrets }).filter(([, x]) => x !== '')), assetFiles: loc.assets,
       conflict: 'replace' as const, activate: true, preferPipewire: true, sourceChoices: {},
     }
