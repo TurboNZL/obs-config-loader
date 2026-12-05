@@ -37,7 +37,8 @@ export function App() {
   const [installs, setInstalls] = useState<InstallInfo[] | null>(() => { try { const c = localStorage.getItem('obscl.cache.installs'); return c ? (JSON.parse(c) as InstallInfo[]).map((i) => ({ ...i, running: false })) : null } catch { return null } })
   // presets with something that needs an answer: a number next to Presets, and a warning above the OBS that follows them
   const [issues, setIssues] = useState(0)
-  const loadIssues = () => window.obsLoader.conflicts.list().then((m) => setIssues(Object.values(m).filter((n) => n > 0).length)).catch(() => setIssues(0))
+  // presets that need a look: a clash to answer, or saves not on GitHub yet (or GitHub has newer ones)
+  const loadIssues = () => Promise.all([window.obsLoader.conflicts.list(), window.obsLoader.repos.list()]).then(([m, repos]) => setIssues(repos.filter((r) => (m[r.path] ?? 0) > 0 || (r.online && (r.status.ahead > 0 || r.status.behind > 0))).length)).catch(() => setIssues(0))
   useEffect(() => { void loadIssues(); window.addEventListener('obscl:issues', loadIssues); return () => window.removeEventListener('obscl:issues', loadIssues) }, [])
   const [preselect, setPreselect] = useState<string | undefined>()
   const [openPath, setOpenPath] = useState<string | undefined>()

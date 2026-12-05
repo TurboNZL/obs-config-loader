@@ -1,8 +1,7 @@
 import { Children, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
 
 /**
- * Cards of different heights laid out left to right: each new card goes under the shortest column, so nothing is stretched and nothing leaves
- * a hole. Cards keep their place in one list (they are moved with CSS, never re-created), so a card that is open or being used is not reset.
+ * Cards of different heights in reading order, left to right and then down: nothing is stretched, and a short card does not leave a hole under it. Cards keep their place in one list (they are moved with CSS, never re-created), so a card that is open or being used is not reset.
  */
 export function Masonry({ children, gap = 16 }: { children: ReactNode; gap?: number }) {
   const box = useRef<HTMLDivElement>(null)
@@ -37,11 +36,11 @@ export function Masonry({ children, gap = 16 }: { children: ReactNode; gap?: num
   }
   useEffect(() => () => watcher.current?.disconnect(), [])
 
+  // reading order: card 1, 2, 3 across the first row, then 4, 5, 6 under them (each column only stacks, heights never reorder)
   const totals = Array.from({ length: cols }, () => 0)
-  const placed = items.map((it) => {
+  const placed = items.map((it, n) => {
     const k = String(it.key)
-    let c = 0
-    for (let i = 1; i < cols; i++) if (totals[i] < totals[c]) c = i
+    const c = n % cols
     const top = totals[c]
     totals[c] += (heights[k] ?? 260) + gap
     return { it, k, left: c * (colW + gap), top }

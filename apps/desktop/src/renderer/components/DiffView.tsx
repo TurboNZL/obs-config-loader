@@ -21,28 +21,43 @@ export function friendlyFile(file: string): string {
   return file
 }
 
-const WORD = { added: 'new', removed: 'removed', changed: 'changed' } as const
+const MARK = {
+  added: { icon: 'plus', colour: '--good', word: 'new' },
+  removed: { icon: 'trash', colour: '--bad', word: 'removed' },
+  deleted: { icon: 'trash', colour: '--bad', word: 'removed' },
+  changed: { icon: 'pencil', colour: '--warn', word: 'changed' },
+  modified: { icon: 'pencil', colour: '--warn', word: 'changed' },
+} as const
 
-/** What is different, in OBS's own words: scene collections and profiles with their scenes, sources and settings. Never lines of a file. */
-export function ChangeList({ details, files, obsName }: { details?: ChangeDetail[]; files: string[]; obsName?: string }) {
+function Mark({ status }: { status: keyof typeof MARK }) {
+  const m = MARK[status]
+  return <Icon name={m.icon} size={14} className="shrink-0" style={{ color: `hsl(var(${m.colour}))` }} aria-label={m.word} />
+}
+
+/** The picture for a part: a scene collection, a profile, a script, a file. */
+function partIcon(file: string) {
+  return /^collections\//.test(file) ? 'grid' : /^profiles\//.test(file) ? 'settings' : /^scripts\//.test(file) ? 'code' : /^global\//.test(file) ? 'plug' : 'file'
+}
+
+/** What is different, in OBS's own words, as one short line each: a picture for new / changed / removed, then the scene, source or setting. */
+export function ChangeList({ details, files }: { details?: ChangeDetail[]; files: string[]; obsName?: string }) {
   const rows: ChangeDetail[] = details?.length ? details : files.map((f) => ({ file: f, status: 'modified' as const, added: 0, removed: 0 }))
   return (
-    <ul className="space-y-2" aria-label="What changed">
+    <ul className="space-y-1.5" aria-label="What changed">
       {rows.map((d) => (
-        <li key={d.file} className="rounded-theme border border-line bg-raised/40 px-3 py-2">
+        <li key={d.file} className="rounded-theme border border-line bg-raised/40 px-2.5 py-1.5">
           <div className="text-sm font-medium flex items-center gap-2">
-            <Icon name={d.status === 'added' ? 'plus' : d.status === 'deleted' ? 'trash' : 'pencil'} size={14} style={{ color: `hsl(var(${d.status === 'added' ? '--good' : d.status === 'deleted' ? '--bad' : '--warn'}))` }} />
-            <span className="flex-1 min-w-0">{friendlyFile(d.file)}</span>
-            {d.status === 'added' && <span className="text-xs text-muted">{obsName ? `new in ${obsName}` : 'new'}</span>}
-            {d.status === 'deleted' && <span className="text-xs text-muted">only in the preset</span>}
-            {d.local && <Chip icon="drive">only on this computer</Chip>}
+            <Icon name={partIcon(d.file)} size={14} className="text-muted shrink-0" />
+            <span className="flex-1 min-w-0 truncate" title={friendlyFile(d.file)}>{friendlyFile(d.file)}</span>
+            {!d.items?.length && <Mark status={d.status === 'added' ? 'added' : d.status === 'deleted' ? 'deleted' : 'changed'} />}
+            {d.local && <Chip icon="drive">this computer only</Chip>}
           </div>
           {d.items && d.items.length > 0 && (
-            <ul className="mt-1 space-y-0.5 text-sm">
-              {d.items.map((i) => <li key={i.key}><span className="text-xs text-muted mr-1">{WORD[i.status]}</span>{i.label}{i.what && <span className="text-xs text-muted"> — {i.what}</span>}</li>)}
+            <ul className="mt-1 space-y-0.5 text-sm pl-6">
+              {d.items.map((i) => <li key={i.key} className="flex items-center gap-2"><Mark status={i.status} /><span className="min-w-0 truncate">{i.label}</span>{i.what && <span className="text-xs text-muted truncate">{i.what}</span>}</li>)}
             </ul>
           )}
-          {d.summary && <p className="mt-1 text-xs text-muted">Changed: {d.summary}</p>}
+          {!d.items?.length && d.summary && <p className="mt-0.5 text-xs text-muted pl-6">{d.summary}</p>}
         </li>
       ))}
     </ul>
